@@ -17,6 +17,7 @@ import (
 )
 
 type VerifiedIdentity struct {
+	Issuer     string
 	Subject    string
 	Email      string
 	Groups     []string

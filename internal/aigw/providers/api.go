@@ -181,7 +181,11 @@ func adaptEmbedding(from API, kind, model string, b object) (API, object, error)
 
 // Usage is cumulative, not additive: many providers repeat totals at the end
 // of a stream. Anthropic reports input and output in separate events.
-type Usage struct{ Input, Output int }
+type Usage struct {
+	Input, Output int
+	// Detail counts are already included in vendor totals, not extra charges.
+	Cached, Reasoning int
+}
 
 func (u *Usage) Observe(b object) {
 	if b["message"] != nil {
@@ -191,8 +195,17 @@ func (u *Usage) Observe(b object) {
 		u.Observe(obj(b["response"]))
 	}
 	m := obj(first(b, "usage", "usageMetadata"))
-	u.Input = max(u.Input, integer(first(m, "prompt_tokens", "input_tokens", "promptTokenCount"))+integer(m["cache_creation_input_tokens"])+integer(m["cache_read_input_tokens"]))
-	u.Output = max(u.Output, integer(first(m, "completion_tokens", "output_tokens", "candidatesTokenCount"))+integer(m["thoughtsTokenCount"]))
+	if m == nil {
+		return
+	}
+	cacheReads := integer(m["cache_read_input_tokens"])
+	thoughts := integer(m["thoughtsTokenCount"])
+	in := obj(first(m, "prompt_tokens_details", "input_tokens_details"))
+	out := obj(first(m, "completion_tokens_details", "output_tokens_details"))
+	u.Cached = max(u.Cached, cacheReads, integer(in["cached_tokens"]), integer(first(m, "cachedContentTokenCount", "prompt_cache_hit_tokens")))
+	u.Reasoning = max(u.Reasoning, thoughts, integer(out["reasoning_tokens"]), integer(m["reasoning_tokens"]))
+	u.Input = max(u.Input, integer(first(m, "prompt_tokens", "input_tokens", "promptTokenCount"))+integer(m["cache_creation_input_tokens"])+cacheReads)
+	u.Output = max(u.Output, integer(first(m, "completion_tokens", "output_tokens", "candidatesTokenCount"))+thoughts)
 	if total := integer(first(m, "total_tokens", "totalTokenCount")); total > u.Input+u.Output {
 		u.Output = total - u.Input
 	}

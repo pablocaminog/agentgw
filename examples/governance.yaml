@@ -1,0 +1,59 @@
+# Replace the sample origin, addresses, tool names and URLs with your deployment's.
+version: "1"
+server:
+  listen: 127.0.0.1:8080
+  admin_listen: 127.0.0.1:8081
+  origin: https://gateway.example.org
+storage:
+  path: governance.db
+  master_key: ${GATEWAY_MASTER_KEY}
+auth:
+  tokens:
+    - {id: administrator, subject: operator, scopes: [admin], secret: '${GATEWAY_ADMIN_TOKEN}'}
+    - {id: alice-dev, subject: alice, groups: [engineering], scopes: [ai, mcp], secret: '${GATEWAY_TEST_TOKEN}'}
+telemetry:
+  dashboard: true
+  retention_days: 30
+  payload_storage: metadata_only
+  sinks:
+    - type: http_batch
+      url: https://collector.example.org/gateway
+      headers: {Authorization: '${LOG_AUTH_HEADER}'}
+      payload_storage: none
+      batch_size: 50
+      flush_interval: 2s
+      retries: 3
+mcp_portal:
+  approvals:
+    ttl: 10m
+    contacts: {alice: alice@example.org}
+    smtp:
+      addr: smtp.example.org:587
+      from: reviews@example.org
+      username: reviews@example.org
+      password: ${SMTP_PASSWORD}
+  portals:
+    default:
+      servers: [docs, releases]
+      identity: {groups: [engineering]}
+  servers:
+    docs:
+      transport: streamable_http
+      url: https://docs.example.org/mcp
+      identity: {auth_methods: [api_key], tokens: [alice-dev]}
+      tools:
+        read: {status: approved, read_only: true, approval: {mode: auto}}
+        write:
+          status: approved
+          identity: {subjects: [alice]}
+          approval: {mode: self}
+        delete:
+          status: approved
+          approval: {mode: third_party, email: manager@example.org}
+    releases:
+      transport: streamable_http
+      url: https://releases.example.org/mcp
+      identity: {subjects: [alice]}
+      approval: {mode: third_party, email: release-owner@example.org}
+      tools:
+        publish: {status: approved}

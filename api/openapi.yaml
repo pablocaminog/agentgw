@@ -92,6 +92,47 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Success'}
         default: {$ref: '#/components/responses/Error'}
+  /admin/v1/analytics:
+    post:
+      operationId: analyticsQuery
+      summary: Compare AI and MCP activity and retrieve metadata-only recent events and current sink health
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                since: {type: string, format: date-time, description: Inclusive start (default 24h before until)}
+                until: {type: string, format: date-time, description: Exclusive end (default now). Maximum interval 31 days.}
+                plane: {enum: [ai_gateway, mcp_portal]}
+                outcome: {enum: [success, error, denied, blocked, limited, pending]}
+                trace_id: {type: string}
+                group_by: {type: string, default: provider}
+                filters: {type: object, additionalProperties: {type: string}, description: Exact dimension matches}
+                rank_by: {enum: [requests, tokens, cost, latency, errors]}
+                limit: {type: integer, minimum: 1, maximum: 100, default: 25}
+                include_nested: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Current and previous totals, time buckets, ranked groups, latest events and exporter delivery health
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  since: {type: string, format: date-time}
+                  until: {type: string, format: date-time}
+                  total: {$ref: '#/components/schemas/Metrics'}
+                  previous: {$ref: '#/components/schemas/Metrics'}
+                  series: {type: array, items: {$ref: '#/components/schemas/Metrics'}}
+                  group_by: {type: string}
+                  group_count: {type: integer}
+                  groups: {type: array, items: {$ref: '#/components/schemas/Metrics'}}
+                  recent: {type: array, items: {$ref: '#/components/schemas/Event'}}
+                  deliveries: {type: array, items: {$ref: '#/components/schemas/Delivery'}}
+        default: {$ref: '#/components/responses/Error'}
   /admin/v1/audit:
     get:
       operationId: queryAudit
@@ -138,7 +179,7 @@ paths:
     post:
       operationId: adminMCP
       summary: Send one stateless MCP JSON-RPC message when Admin MCP is enabled
-      description: Tools are gateway_doctor, gateway_verify, mcp_list_pending_tools, mcp_approve_tool, token_issue, token_revoke, audit_query and policy_simulate. Use tools/list for argument schemas.
+      description: Tools are gateway_doctor, gateway_verify, mcp_list_pending_tools, mcp_approve_tool, token_issue, token_revoke, audit_query, analytics_query and policy_simulate. Use tools/list for argument schemas.
       requestBody:
         required: true
         content:
@@ -228,6 +269,52 @@ components:
         schema_hash: {type: string, readOnly: true}
         synced_at: {type: integer, format: int64, readOnly: true}
         approved_by: {type: string, readOnly: true}
+    Delivery:
+      type: object
+      properties:
+        index: {type: integer}
+        type: {type: string}
+        queued: {type: integer}
+        delivered: {type: integer}
+        failed: {type: integer}
+        dropped: {type: integer}
+        retries: {type: integer}
+        last_status: {type: integer}
+        last_success: {type: [string, 'null'], format: date-time}
+        last_failure: {type: [string, 'null'], format: date-time}
+    Metrics:
+      type: object
+      properties:
+        key: {type: string, description: Group rows only}
+        start: {type: string, format: date-time, description: Time buckets only}
+        requests: {type: integer}
+        ai: {type: integer}
+        mcp: {type: integer}
+        successful: {type: integer}
+        errors: {type: integer}
+        denied: {type: integer}
+        limited: {type: integer}
+        blocked: {type: integer}
+        pending: {type: integer}
+        dlp: {type: integer}
+        cache_hits: {type: integer}
+        cache_misses: {type: integer}
+        fallbacks: {type: integer}
+        attempts: {type: integer}
+        tool_calls: {type: integer}
+        code_mode: {type: integer}
+        nested: {type: integer}
+        streams: {type: integer}
+        tokens_in: {type: integer}
+        tokens_out: {type: integer}
+        cached_tokens: {type: integer}
+        reasoning_tokens: {type: integer}
+        cost_usd: {type: number}
+        estimated_savings_usd: {type: number}
+        duration_p50_ms: {type: integer}
+        duration_p95_ms: {type: integer}
+        ttft_p50_ms: {type: integer}
+        ttft_samples: {type: integer}
     Event:
       type: object
       properties:
@@ -238,6 +325,31 @@ components:
         request_id: {type: string}
         identity: {type: string}
         auth_method: {type: string}
+        issuer: {type: string}
+        token_id: {type: string}
+        operation: {type: string}
+        gateway: {type: string}
+        portal: {type: string}
+        tool: {type: string}
+        transport: {type: string}
+        policy_id: {type: string}
+        error_code: {type: string}
+        outcome: {type: string}
+        route_reason: {type: string}
+        app: {type: string}
+        stream: {type: boolean}
+        code_mode: {type: boolean}
+        nested: {type: boolean}
+        attempts: {type: integer}
+        upstream_status: {type: integer}
+        rpc_code: {type: integer}
+        cached_tokens: {type: integer}
+        reasoning_tokens: {type: integer}
+        usage_source: {type: string}
+        approval_id: {type: string}
+        approval_mode: {type: string}
+        approval_state: {type: string}
+        payload_bytes: {type: integer}
         requested_target: {type: string}
         actual_provider_or_server: {type: string}
         actual_model: {type: string}
@@ -264,6 +376,7 @@ components:
       required: [plane, subject]
       properties:
         plane: {enum: [ai, mcp]}
+        issuer: {type: string}
         subject: {type: string, minLength: 1}
         email: {type: string}
         groups: {$ref: '#/components/schemas/Strings'}
@@ -283,4 +396,4 @@ components:
           required: [provider, model]
         - properties: {plane: {const: mcp}}
           required: [portal]
-          dependentRequired: {server: [tool], tool: [server]}
+          dependentRequired: {tool: [server]}

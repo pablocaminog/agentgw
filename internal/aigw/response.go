@@ -22,7 +22,12 @@ func (x *inference) charge(u providers.Usage, outputBytes int) {
 	if u.Input == 0 && u.Output == 0 {
 		u.Input = x.input
 		u.Output = (outputBytes + 3) / 4
+		x.e.UsageSource = "estimated"
+	} else {
+		x.e.UsageSource = "reported"
 	}
+	x.e.CachedTokens = u.Cached
+	x.e.ReasoningTokens = u.Reasoning
 	x.e.TokensIn = u.Input
 	x.e.TokensOut = u.Output
 	x.e.CostUSD = cost(x.ai.Pricing[x.e.ActualProviderOrServer+"/"+x.e.ActualModel], u.Input, u.Output)
@@ -59,7 +64,9 @@ func (x *inference) respond(resp *http.Response, api providers.API, k responseKe
 		return
 	}
 	data = encode(out)
-	if resp.StatusCode == 200 && out["error"] == nil && !strings.Contains(strings.ToLower(resp.Header.Get("Cache-Control")), "no-store") {
+	if out["error"] != nil || api == providers.Responses && out["status"] == "failed" {
+		x.e.ErrorCode = "upstream_error"
+	} else if resp.StatusCode == 200 && !strings.Contains(strings.ToLower(resp.Header.Get("Cache-Control")), "no-store") {
 		if err := x.store(x.r.Context(), k, data); err != nil {
 			slog.WarnContext(x.r.Context(), "response cache write failed")
 		}
@@ -67,6 +74,7 @@ func (x *inference) respond(resp *http.Response, api providers.API, k responseKe
 	x.json(resp.StatusCode, data)
 }
 func (x *inference) stream(resp *http.Response, api providers.API) {
+	x.e.Stream = true
 	x.e.CacheStatus = "BYPASS"
 	ctx := x.r.Context()
 	controller := http.NewResponseController(x.w)
@@ -109,7 +117,7 @@ func (x *inference) stream(resp *http.Response, api providers.API) {
 			status, code = 403, "dlp_blocked"
 		}
 		if ctx.Err() != nil {
-			x.e.Status = 499
+			x.e.Status, x.e.ErrorCode = 499, "request_cancelled"
 			return
 		}
 		if x.e.Status == 0 {
@@ -118,7 +126,7 @@ func (x *inference) stream(resp *http.Response, api providers.API) {
 		}
 		// HTTP is committed: terminate with an error, never a success marker
 		// or a second provider's deltas. Audit the logical failure separately.
-		x.e.Status = status
+		x.e.Status, x.e.ErrorCode = status, code
 		_ = emit("error", encode(map[string]any{"type": "error", "error": map[string]string{"type": code, "message": code}}))
 	}
 }

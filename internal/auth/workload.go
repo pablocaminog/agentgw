@@ -87,7 +87,7 @@ func (s *Service) workloadToken(w http.ResponseWriter, r *http.Request) {
 		failure(w, problem)
 		return
 	}
-	id := VerifiedIdentity{Subject: binding.Subject, Groups: binding.Groups, Scopes: scopes}
+	id := VerifiedIdentity{Issuer: token.Issuer, Subject: binding.Subject, Groups: binding.Groups, Scopes: scopes}
 	response, err := mint(ctx, tx, clientID, id, random(24), 0)
 	if err != nil || tx.Commit() != nil {
 		failure(w, "server_error")

@@ -72,12 +72,11 @@ func content(raw json.RawMessage) (json.RawMessage, *rpcError) {
 	return encoded(map[string]any{"content": []any{map[string]string{"type": "text", "text": string(raw)}}})
 }
 
-func (s *Server) code(ctx context.Context, portal, name string, args map[string]any) (result json.RawMessage, failure *rpcError) {
-	start := time.Now()
-	event := telemetry.Event{Plane: "mcp_portal", RequestedTarget: name, CacheStatus: "BYPASS"}
-	defer func() { s.record(ctx, &event, start, failure) }()
+func (s *Server) code(ctx context.Context, event *telemetry.Event, name string, args map[string]any) (json.RawMessage, *rpcError) {
+	portal := event.Portal
 	switch name {
 	case "search":
+		event.RequestedTarget, event.Tool = name, name
 		query, ok := args["query"].(string)
 		if !ok || len(query) > 4096 {
 			return nil, invalidParams
@@ -92,6 +91,7 @@ func (s *Server) code(ctx context.Context, portal, name string, args map[string]
 		raw, _ := json.Marshal(tools)
 		return content(raw)
 	case "execute":
+		event.RequestedTarget, event.Tool = name, name
 		if tool, ok := args["tool"].(string); ok {
 			if _, conflict := args["code"]; conflict || tool == "" {
 				return nil, invalidParams
@@ -103,13 +103,13 @@ func (s *Server) code(ctx context.Context, portal, name string, args map[string]
 			if params == nil {
 				params = map[string]any{}
 			}
-			return s.invoke(ctx, portal, "tools", tool, params)
+			return s.nestedCall(ctx, portal, tool, params, event)
 		}
 		script, ok := args["code"].(string)
 		if !ok || len(script) == 0 || len(script) > 65536 {
 			return nil, invalidParams
 		}
-		clean, err := s.inspect(ctx, script, &event)
+		clean, err := s.inspect(ctx, script, event)
 		if err != nil {
 			return nil, blocked
 		}
@@ -121,7 +121,7 @@ func (s *Server) code(ctx context.Context, portal, name string, args map[string]
 		if json.Unmarshal(raw, &value) != nil {
 			return nil, invalidParams
 		}
-		value, err = s.inspect(ctx, value, &event)
+		value, err = s.inspect(ctx, value, event)
 		if err != nil {
 			return nil, blocked
 		}
@@ -130,6 +130,19 @@ func (s *Server) code(ctx context.Context, portal, name string, args map[string]
 	default:
 		return nil, denied
 	}
+}
+
+func (s *Server) nestedCall(ctx context.Context, portal, name string, args map[string]any, direct *telemetry.Event) (json.RawMessage, *rpcError) {
+	start := time.Now()
+	event := telemetry.Event{Plane: "mcp_portal", Portal: portal, Operation: "tools/call", CodeMode: true, Nested: true, CacheStatus: "BYPASS", Status: 200}
+	raw, failure := s.invoke(ctx, &event, "tools", name, args)
+	s.record(ctx, &event, start, failure)
+	// Direct execute passes the result through; a script may handle isError itself.
+	if direct != nil {
+		direct.ErrorCode = event.ErrorCode
+		direct.ApprovalID, direct.ApprovalMode, direct.ApprovalState = event.ApprovalID, event.ApprovalMode, event.ApprovalState
+	}
+	return raw, failure
 }
 
 var (
@@ -179,7 +192,7 @@ func (s *Server) runJS(ctx context.Context, portal, script string) (json.RawMess
 		if len(data) > maxMessage || json.Unmarshal([]byte(data), &args) != nil || args == nil {
 			return fail(invalidParams)
 		}
-		raw, err := s.invoke(ctx, portal, "tools", c.Argument(0).String(), args)
+		raw, err := s.nestedCall(ctx, portal, c.Argument(0).String(), args, nil)
 		if err != nil {
 			return fail(err)
 		}

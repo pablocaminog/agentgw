@@ -77,7 +77,7 @@ func TestProviderResponses(t *testing.T) {
 			}
 			var got Usage
 			got.Observe(result)
-			if got != (Usage{10, 2}) {
+			if got != (Usage{Input: 10, Output: 2}) {
 				t.Fatalf("usage %v in %+v", got, result)
 			}
 			if to == Responses {
@@ -91,6 +91,33 @@ func TestProviderResponses(t *testing.T) {
 				t.Fatalf("%s -> %s: %v %s %v", from, to, p, finish, err)
 			}
 		}
+	}
+}
+
+func TestUsageDetails(t *testing.T) {
+	for name, frames := range map[string][]string{
+		"Anthropic": {
+			`{"message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":3,"cache_read_input_tokens":5}}}`,
+			`{"usage":{"output_tokens":4}}`,
+		},
+		"Gemini":    {`{"usageMetadata":{"promptTokenCount":10,"cachedContentTokenCount":5,"candidatesTokenCount":1,"thoughtsTokenCount":3,"totalTokenCount":14}}`},
+		"Responses": {`{"response":{"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":5},"output_tokens":4,"output_tokens_details":{"reasoning_tokens":3}}}}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var usage Usage
+			for _, frame := range frames {
+				b := fixture(t, frame)
+				usage.Observe(b)
+				usage.Observe(b) // Repeated stream totals are not deltas.
+			}
+			want := Usage{Input: 10, Output: 4, Cached: 5, Reasoning: 3}
+			if name == "Anthropic" {
+				want.Reasoning = 0
+			}
+			if usage != want {
+				t.Fatalf("usage %+v, want %+v", usage, want)
+			}
+		})
 	}
 }
 
@@ -136,7 +163,7 @@ func TestStreamingMatrix(t *testing.T) {
 					}
 					return nil
 				})
-				if err != nil || got.String() != "start [REDACTED] end" || !ended || stats.TTFTMs <= 0 || len(stats.Findings) == 0 || stats.Usage != (Usage{4, 3}) {
+				if err != nil || got.String() != "start [REDACTED] end" || !ended || stats.TTFTMs <= 0 || len(stats.Findings) == 0 || stats.Usage != (Usage{Input: 4, Output: 3}) {
 					t.Fatalf("data %q ended %t stats %+v err %v", got.String(), ended, stats, err)
 				}
 			})

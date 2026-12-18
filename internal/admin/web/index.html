@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Activity · Agent Gateway</title>
+<link rel="stylesheet" href="analytics.css">
+<script src="analytics.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar"><div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" fill="#02765e" rx="9"/><path d="M8 24V15a8 8 0 1 1 16 0v9M14 24v-9a2 2 0 1 1 4 0v9" fill="none" stroke="white" stroke-width="2.6"/></svg>Agent Gateway</div><span class="tag">Analytics</span><button id="logout" hidden>Disconnect</button></div></header>
+<main class="wrap">
+<form id="login" class="panel">
+<span class="eyebrow">Operator access</span><h1>View gateway activity</h1>
+<p>Follow model requests and MCP tool calls across the same trace. Reports contain metadata, not prompts or tool arguments.</p>
+<label>Admin token<input type="password" id="token" autocomplete="off" required spellcheck="false" placeholder="Enter an admin-scoped token"></label>
+<button class="primary" type="submit">Connect to analytics</button>
+<small>The token stays in this tab’s memory until you disconnect or reload.</small>
+</form>
+<noscript>Enable JavaScript to query this gateway or use the analytics_query Admin MCP tool.</noscript>
+<p id="error" role="alert" hidden></p>
+<div id="workspace" hidden>
+<div class="bar heading"><h1>Activity</h1><span id="asof" aria-live="polite"></span><button id="refresh">Refresh</button><label class="check"><input id="live" type="checkbox">Live · 30s</label></div>
+<div class="bar controls"><div id="planes" class="switch" aria-label="Data plane"><button data-plane="" aria-pressed="true">Overview</button><button data-plane="ai_gateway" aria-pressed="false">AI Gateway</button><button data-plane="mcp_portal" aria-pressed="false">MCP Portal</button></div>
+<select id="outcome" aria-label="Outcome"><option value="">All outcomes</option><option value="success">Successful</option><option value="error">Errors</option><option value="denied">Denied</option><option value="blocked">DLP blocked</option><option value="limited">Limited</option><option value="pending">Approval requested</option></select>
+<select id="range" aria-label="Time range"><option value="1">Last hour</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option><option value="720">Last 30 days</option><option value="custom">Custom range</option></select></div>
+<div id="custom" class="bar" hidden><label>From<input type="datetime-local" id="from"></label><label>Until<input type="datetime-local" id="until"></label><button id="apply">Apply dates</button></div>
+<form id="filters" class="bar"><select id="dimension" aria-label="Filter field"></select><input id="value" placeholder="Exact match" aria-label="Filter value" required><button>Add filter</button><button type="button" id="clear">Reset</button><label class="check"><input type="checkbox" id="nested">Include nested tool calls</label></form>
+<div class="bar" id="chips"></div>
+<section class="cards" id="cards" aria-label="Summary"></section>
+<div id="empty" hidden>No matching events. Change the time range or filters, or send a request to this gateway.</div>
+<section class="panel"><div class="bar"><h2>Trend</h2><div id="legend"></div><select id="metric" aria-label="Chart metric"><option value="requests">Requests</option><option value="cost_usd">Spend</option><option value="tokens">Tokens</option><option value="duration_p95_ms">P95 duration</option><option value="ttft_p50_ms">P50 TTFT</option><option value="cache_hits">Cache hits</option><option value="errors">Errors</option><option value="dlp">DLP findings</option></select></div>
+<div id="graph"></div><div class="bar foot"><span id="start"></span><span id="point"></span><span id="end"></span></div></section>
+<section class="panel"><div class="bar"><h2>Breakdown</h2><label class="inline">By<select id="group"></select></label><label class="inline">Rank<select id="rank"><option value="requests">Requests</option><option value="cost">Spend</option><option value="tokens">Tokens</option><option value="errors">Errors</option><option value="latency">P95 latency</option></select></label><button id="download">Export CSV</button></div>
+<div id="groups" class="scroll"></div><small id="groupNote"></small></section>
+<section class="panel"><div class="bar"><h2>Recent activity</h2><small>Open a row for metadata and trace</small></div><div class="scroll" id="events"></div></section>
+<section class="panel"><div class="bar"><h2>Log delivery</h2><small>Since this runtime started · not filtered</small></div><div class="scroll" id="deliveries"></div></section>
+<footer>Local audit history · Dates in your timezone · No prompt or response bodies</footer>
+</div></main>
+<dialog id="detail"><div class="bar"><h2>Event details</h2><button id="close">Close</button></div><p id="description"></p><button class="primary" id="trace">Follow this trace</button><pre id="metadata"></pre></dialog>
+</body></html>

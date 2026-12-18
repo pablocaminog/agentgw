@@ -79,3 +79,22 @@ Check each box only after its command passes.
 - [x] **T52** — Implement convenience scorer with profile weights, local_first bonus and budget downgrade; feed the ranked list into the existing retry/fallback loop; keep non-auto routes unchanged (internal/aigw/auto.go, handler.go). *Check:* `go test -race ./internal/aigw -run TestAutoScorer`
 - [x] **T53** — Add explain headers (X-AGW-Resolved-Provider, X-AGW-Resolved-Model, X-AGW-Route-Reason), audit fields for tier/profile/candidates/estimated savings, gateway route explain, auto entries in /v1/models, examples/auto-routing.yaml, and simulate/verify acceptance checks (internal/aigw, internal/cli, internal/verify). *Check:* `go test -race ./... && go run ./cmd/gateway verify --self-test --output json`
 
+### Phase 11: Audit delivery and agent observability
+
+- [x] **T54** — Review audit fields and reference analytics; capture verified key ID, app label, outcome and pre-handler data-plane failures without credentials or duplicate events. *Check:* `go test -race ./internal/gateway -run TestAnalytics`
+- [x] **T55** — Record AI operation, policy, streaming, attempts, usage detail, upstream status and failure reason. *Check:* `go test -race ./internal/aigw -run TestAIAnalytics`
+- [x] **T56** — Record MCP discovery, tools, Code Mode children and logical errors independently of HTTP success. *Check:* `go test -race ./internal/mcpportal -run TestMCPAnalytics`
+- [x] **T57** — Add single-event HTTP POST alongside batch and OTLP, bounded retry, flush tuning and delivery counters. *Check:* `go test -race ./internal/telemetry -run TestHTTPDelivery`
+- [x] **T58** — Aggregate time series, comparisons, usage, cost, latency, cache, guardrails and ranked dimensions across retained metadata. *Check:* `go test -race ./internal/telemetry -run TestAnalytics`
+- [x] **T59** — Expose metadata-only analytics to agents via protected REST and Admin MCP, with trace drill-down and export health. *Check:* `go test -race ./internal/admin -run TestAdmin`
+- [x] **T60** — Embed optional admin web analytics for AI and MCP. *Check:* browser sign-in, filters, trend, event details, CSV, mobile and sign-out.
+- [x] **T61** — Document log contract, retention, HTTP receiver setup and analytics. *Check:* `make schema && make suite`
+
+### Phase 12: MCP identity and human action approval
+
+- [x] **T62** — Check verified subjects, groups, token IDs, issuers and authentication methods at portal, server and tool level in addition to policy. *Check:* `go test -race ./internal/policy -run TestMCPIdentityLevels`
+- [x] **T63** — Configure automatic, self and independent third-party approvals, with trusted contacts and no weakening of server requirements. *Check:* `go test -race ./internal/config -run TestApprovalConfig`
+- [x] **T64** — Send expiring review links through SMTP, fail closed on mail errors. *Check:* `go test -race ./internal/approval -run TestApprovalSMTP`
+- [x] **T65** — Review an exact action, explicitly approve or deny, expire decisions and consume approvals atomically. *Check:* `go test -race ./internal/approval -run TestActionReview`
+- [x] **T66** — Enforce before execution and caching, including nested Code Mode calls; audit pending and final outcomes. *Check:* `go test -race ./internal/mcpportal -run TestActionApproval` and browser review.
+

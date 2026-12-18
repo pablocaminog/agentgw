@@ -19,6 +19,8 @@
 
 ## HTTP
 
+POST /admin/v1/analytics or Admin MCP analytics_query: aggregate retained metadata, not payloads. Optional /admin/analytics/ on the admin listener. [Example](examples/governance.yaml). MCP action approvals: -32008 pending, -32009 denied, -32010 unavailable. Do not open approval links on behalf of a reviewer.
+
 Multi-issuer config: auth.idps (okta/google_workspace) instead of auth.oidc. JWT bearer grant and client assertion profiles require an explicit workload binding and one-use jti at /oauth/token. Personal AI grants use /oauth/ai/{provider}/authorize and /oauth/ai/{provider}/callback. With ai_gateway.auto.enabled, send auto or auto:cheap|fast|best|local and optionally X-AGW-Auto-Strategy. Inspect X-AGW-Resolved-Provider, X-AGW-Resolved-Model, X-AGW-Route-Reason and X-Gateway-Fallback-Chain.
 
 - Data :8080; control 127.0.0.1:8081. GET /healthz on both.

@@ -92,7 +92,7 @@ func resolve(p *string) error {
 	return nil
 }
 func (c *Config) resolve() error {
-	refs := []*string{&c.Storage.MasterKey, &c.Auth.OIDC.ClientSecret}
+	refs := []*string{&c.Storage.MasterKey, &c.Auth.OIDC.ClientSecret, &c.MCPPortal.Approvals.SMTP.Password}
 	for i := range c.Auth.IDPs {
 		refs = append(refs, &c.Auth.IDPs[i].ClientSecret)
 	}
@@ -222,14 +222,18 @@ func (c Config) Validate() error {
 		return errors.New("invalid retention_days")
 	}
 	for _, sink := range c.Telemetry.Sinks {
-		if sink.BatchSize < 0 || sink.MaxBytes < 0 || sink.Type == "jsonl_file" && sink.Path == "" || (sink.Type == "http_batch" || sink.Type == "otlp_http") && !validURL(sink.URL) {
+		network := sink.Type == "http" || sink.Type == "http_batch" || sink.Type == "otlp_http"
+		if sink.Retries < 0 || sink.Retries > 5 || sink.FlushInterval < 0 || sink.FlushInterval > time.Minute || sink.BatchSize < 0 || sink.BatchSize > 1000 || sink.MaxBytes < 0 || sink.Type == "jsonl_file" && sink.Path == "" || network && !validURL(sink.URL) || !network && (sink.Retries != 0 || sink.FlushInterval != 0) || sink.Type == "http" && (sink.BatchSize > 1 || sink.FlushInterval != 0) {
 			return errors.New("invalid telemetry sink")
 		}
 	}
 	if err := c.AIGateway.validate(); err != nil {
 		return err
 	}
-	return c.MCPPortal.validate()
+	if err := c.MCPPortal.validate(); err != nil {
+		return err
+	}
+	return c.MCPPortal.ValidateApprovals(c.Server.Origin)
 }
 func (a AIGatewayConfig) validate() error {
 	if err := a.validateAuto(); err != nil {

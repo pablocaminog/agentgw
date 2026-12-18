@@ -138,6 +138,73 @@ func TestRouter(t *testing.T) {
 	}
 }
 
+func TestAIAnalytics(t *testing.T) {
+	var calls atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(body), `"model":"team/large"`) {
+			http.Error(w, "private upstream diagnostics", http.StatusServiceUnavailable)
+			return
+		}
+		if r.URL.Path == "/v1/responses" {
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, "data: {\"type\":\"response.created\"}\n\ndata: {\"type\":\"error\",\"message\":\"private upstream diagnostics\"}\n\n")
+			return
+		}
+		io.WriteString(w, `{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3,"prompt_tokens_details":{"cached_tokens":7},"completion_tokens_details":{"reasoning_tokens":2}}}`)
+	}))
+	defer s.Close()
+	cfg := autoFixture()
+	for key := range cfg.Providers {
+		cfg.Providers[key] = config.Provider{Type: "openai", BaseURL: s.URL}
+	}
+	cfg.Pricing["a/small"] = config.Price{Input: 1, Output: 2}
+	cfg.Auto.Retries = 1
+	cfg.Policies = []config.AIPolicy{{ID: "team-ai", Subjects: []string{"alice"}, RPM: 2}}
+	h := testHandler(t, cfg)
+	const path = "/gw/team-a/openai/v1/chat/completions?key=private-query"
+	body := strings.Replace(chat, "alias", "auto:best", 1)
+	if w := call(h, "bob", path, body); w.Code != 403 || calls.Load() != 0 {
+		t.Fatalf("denied request: %d, calls=%d", w.Code, calls.Load())
+	}
+	if w := call(h, "alice", path, body); w.Code != 200 || calls.Load() != 3 {
+		t.Fatalf("retried request: %d, calls=%d", w.Code, calls.Load())
+	}
+	if w := call(h, "alice", "/v1/responses", `{"model":"a/small","stream":true}`); w.Code != 200 || !strings.Contains(w.Body.String(), "upstream_stream_error") {
+		t.Fatalf("committed stream: %d %s", w.Code, w.Body)
+	}
+	if w := call(h, "alice", "/v1/messages", strings.Replace(chat, "alias", "a/small", 1)); w.Code != 429 || calls.Load() != 4 {
+		t.Fatalf("limited request: %d, calls=%d", w.Code, calls.Load())
+	}
+	events, err := h.audit.Query(t.Context(), telemetry.Filter{Plane: "ai_gateway"})
+	if err != nil || len(events) != 4 {
+		t.Fatalf("got %d events: %v", len(events), err)
+	}
+	denied, success, stream, limited := events[0], events[1], events[2], events[3]
+	if denied.Operation != "chat/completions" || denied.Gateway != "team-a" || denied.ErrorCode != "model_access_denied" || denied.Outcome != "denied" || denied.Attempts != 0 || denied.UpstreamStatus != 0 {
+		t.Errorf("denied: %+v", denied)
+	}
+	if success.PolicyID != "team-ai" || success.RouteReason != "quality" || success.Attempts != 3 || success.UpstreamStatus != 200 || success.Outcome != "success" || success.ErrorCode != "" || !slices.Equal(success.FallbackChain, []string{"b/team/large", "a/small"}) {
+		t.Errorf("fallback: %+v", success)
+	}
+	if success.UsageSource != "reported" || success.CachedTokens != 7 || success.ReasoningTokens != 2 || success.TokensIn != 12 || success.TokensOut != 3 || success.CostUSD != 18e-6 {
+		t.Errorf("usage: %+v", success)
+	}
+	if !stream.Stream || stream.Operation != "responses" || stream.UpstreamStatus != 200 || stream.Status != 502 || stream.ErrorCode != "upstream_stream_error" || stream.Outcome != "error" || stream.UsageSource != "estimated" {
+		t.Errorf("stream: %+v", stream)
+	}
+	if limited.Operation != "messages" || limited.PolicyID != "team-ai" || limited.ErrorCode != "rate_limited" || limited.Outcome != "limited" || limited.Attempts != 0 {
+		t.Errorf("limit: %+v", limited)
+	}
+	audit := string(encode(events))
+	for _, value := range []string{"private-query", "private upstream diagnostics", "gateway-secret", "/gw/", s.URL, "hello"} {
+		if strings.Contains(audit, value) {
+			t.Errorf("audit leaked %q", value)
+		}
+	}
+}
+
 func TestResponseCache(t *testing.T) {
 	var count atomic.Int32
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { count.Add(1); io.WriteString(w, answer) }))
@@ -171,7 +238,7 @@ func TestResponseCache(t *testing.T) {
 	}
 	events, err := h.audit.Query(t.Context(), telemetry.Filter{Plane: "ai_gateway", Identity: "alice"})
 	if err != nil || !slices.ContainsFunc(events, func(e telemetry.Event) bool {
-		return e.CacheStatus == "HIT" && e.CostUSD == 0 && e.ActualModel == "actual"
+		return e.CacheStatus == "HIT" && e.CostUSD == 0 && e.ActualModel == "actual" && e.UsageSource == "cache" && e.Attempts == 0 && e.UpstreamStatus == 0
 	}) {
 		t.Fatalf("hit missing: %v %+v", err, events)
 	}

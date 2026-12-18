@@ -114,6 +114,7 @@ func (r *Runtime) setup(c config.Config) error {
 		})
 	}
 	s.Register(data)
+	r.portal.RegisterApprovals(data)
 	ai := s.Middleware("ai", models)
 	mcp := s.Middleware("mcp", r.portal)
 	for _, path := range []string{"/v1/", "/v1beta/", "/gw/"} {
@@ -133,7 +134,10 @@ func (r *Runtime) setup(c config.Config) error {
 	if c.AdminMCP.Enabled {
 		control.Handle("/admin/mcp", protected)
 	}
-	r.Data = telemetry.Middleware(data)
+	if c.Telemetry.Dashboard {
+		admin.MountDashboard(control)
+	}
+	r.Data = r.audit.DataMiddleware(data)
 	r.Admin = telemetry.Middleware(control)
 	return nil
 }

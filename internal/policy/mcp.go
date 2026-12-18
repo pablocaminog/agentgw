@@ -2,6 +2,7 @@ package policy
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/google/cel-go/cel"
@@ -48,16 +49,39 @@ func compileExpression(expression string) (cel.Program, error) {
 // portal admission. Discovery passes nil args; calls must supply a non-nil map,
 // even for tools accepting no arguments. Catalog approval is checked separately.
 func (e *Engine) MCP(id auth.VerifiedIdentity, portal, server, tool string, args map[string]any) bool {
-	if id.Subject == "" || portal == "" || server == "" && tool != "" {
+	return e.MCPEntry(id, portal, server, "tools", tool, args)
+}
+
+func allowsIdentity(id auth.VerifiedIdentity, r config.IdentityRule) bool {
+	return matchesIdentity(id, r.Subjects, r.Groups, r.Tokens) &&
+		matches(r.Issuers, id.Issuer) && matches(r.AuthMethods, id.AuthMethod)
+}
+
+// MCPEntry checks the raw catalog name. Only tools inherit tool-specific
+// identity rules; MCP policy selectors and predicates apply to every kind.
+func (e *Engine) MCPEntry(id auth.VerifiedIdentity, portal, server, kind, name string, args map[string]any) bool {
+	if id.Subject == "" || portal == "" || server == "" && name != "" {
 		return false
+	}
+	if len(e.portals) != 0 {
+		p, ok := e.portals[portal]
+		if !ok || !allowsIdentity(id, p.Identity) || server != "" && !slices.Contains(p.Servers, server) {
+			return false
+		}
+	}
+	if server != "" {
+		s := e.servers[server]
+		if !allowsIdentity(id, s.Identity) || kind == "tools" && name != "" && !allowsIdentity(id, s.Tools[name].Identity) {
+			return false
+		}
 	}
 	for i := range e.mcp {
 		r := &e.mcp[i]
 		if !matchesIdentity(id, r.Subjects, r.Groups, r.Tokens) || !matches(r.Portals, portal) ||
-			server != "" && !matches(r.Servers, server) || tool != "" && !matches(r.Tools, tool) {
+			server != "" && !matches(r.Servers, server) || name != "" && !matches(r.Tools, name) {
 			continue
 		}
-		if tool == "" || args == nil || r.predicate == nil {
+		if name == "" || args == nil || r.predicate == nil {
 			return true
 		}
 		// A failed predicate cannot fall through to a broader rule.

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/pablocaminog/agentgw/internal/auth"
@@ -26,6 +27,8 @@ func NewLogger(w io.Writer, format string) *slog.Logger {
 
 type requestKey struct{}
 type requestInfo struct {
+	app             string
+	recorded        atomic.Bool
 	trace, request  string
 	subject, method string
 }
@@ -86,9 +89,20 @@ func plane(path string) string {
 // Middleware supplies correlation even for requests that fail authentication.
 // Never log raw URLs, query strings, headers or payloads in the access log.
 func Middleware(next http.Handler) http.Handler {
+	return accessLog(next, nil)
+}
+
+func (r *Recorder) DataMiddleware(next http.Handler) http.Handler {
+	return accessLog(next, r)
+}
+
+func accessLog(next http.Handler, audit *Recorder) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		info := &requestInfo{trace: correlationID(r.Header.Get("X-Trace-Id")), request: correlationID(r.Header.Get("X-Request-Id"))}
+		if app := r.Header.Get("X-AGW-App"); len(app) <= 64 && validID.MatchString(app) && scrubText(app) == app {
+			info.app = app
+		}
 		w.Header().Set("X-Trace-Id", info.trace)
 		w.Header().Set("X-Request-Id", info.request)
 		ctx := context.WithValue(r.Context(), requestKey{}, info)
@@ -97,6 +111,19 @@ func Middleware(next http.Handler) http.Handler {
 		next.ServeHTTP(rw, r.WithContext(ctx))
 		if rw.status == 0 {
 			rw.status = http.StatusOK
+		}
+		if audit != nil && rw.status >= 400 && !info.recorded.Load() {
+			p := plane(r.URL.Path)
+			if p == "ai_gateway" || p == "mcp_portal" {
+				code := "request_rejected"
+				switch rw.status {
+				case 401:
+					code = "authentication_required"
+				case 403:
+					code = "access_denied"
+				}
+				audit.Record(ctx, Event{Plane: p, Operation: "admission", Status: rw.status, Identity: info.subject, AuthMethod: info.method, ErrorCode: code, CacheStatus: "BYPASS", DurationMs: time.Since(start).Milliseconds()})
+			}
 		}
 		slog.InfoContext(ctx, "request", "trace_id", info.trace, "request_id", info.request, "plane", plane(r.URL.Path), "method", r.Method, "auth_method", info.method, "subject", info.subject, "status", rw.status, "duration_ms", time.Since(start).Milliseconds())
 	})

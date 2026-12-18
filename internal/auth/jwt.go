@@ -206,5 +206,5 @@ func (p *identityProvider) claims(token *oidc.IDToken) (VerifiedIdentity, error)
 	if c.ID != "" {
 		c.ID = p.prefix + c.ID
 	}
-	return VerifiedIdentity{Subject: p.prefix + token.Subject, Email: email, Groups: groups, TokenID: c.ID, Scopes: dataScopes(scopes), AuthMethod: "oidc_jwt"}, nil
+	return VerifiedIdentity{Issuer: token.Issuer, Subject: p.prefix + token.Subject, Email: email, Groups: groups, TokenID: c.ID, Scopes: dataScopes(scopes), AuthMethod: "oidc_jwt"}, nil
 }

@@ -123,7 +123,11 @@ func (f *fixture) upstream(w http.ResponseWriter, r *http.Request) {
 		if params.Name == "private" {
 			text = "canary-secret"
 		}
-		result = map[string]any{"content": []any{map[string]string{"type": "text", "text": text}}}
+		output := map[string]any{"content": []any{map[string]string{"type": "text", "text": text}}}
+		if params.Arguments["fail"] == true {
+			output["isError"] = true
+		}
+		result = output
 	default:
 		w.WriteHeader(400)
 		return
@@ -174,6 +178,96 @@ func expectError(t *testing.T, r response, code int) {
 	t.Helper()
 	if r.Error == nil || r.Error.Code != code || r.Result != nil {
 		t.Fatalf("expected %d; result=%s error=%+v", code, r.Result, r.Error)
+	}
+}
+
+func TestMCPAnalytics(t *testing.T) {
+	c := configFor(config.MCPServer{Transport: "streamable_http", Tools: map[string]config.Tool{
+		"read": {Status: "approved", Alias: "lookup", ReadOnly: true, CacheTTL: time.Minute},
+	}})
+	c.MCPPortal.Portals = map[string]config.Portal{"default": {Servers: []string{"docs"}, CodeMode: "offer"}}
+	f := setup(t, c)
+	must(t, f.SetStatus(t.Context(), "default", "docs", "resources", "skill://testing", "approved"))
+	var after int64
+	events := func(count int) []telemetry.Event {
+		t.Helper()
+		rows, err := f.audit.Query(t.Context(), telemetry.Filter{Identity: "alice", AfterID: after})
+		must(t, err)
+		if len(rows) != count {
+			t.Fatalf("expected %d new events, got %+v", count, rows)
+		}
+		for _, e := range rows {
+			after = max(after, e.ID)
+			data, err := json.Marshal(e)
+			must(t, err)
+			if e.Portal != "default" || e.Plane != "mcp_portal" || bytes.Contains(data, []byte("canary")) || bytes.Contains(data, []byte("://")) {
+				t.Fatalf("unsafe or unattributed metadata: %s", data)
+			}
+		}
+		return rows
+	}
+	init := post(t, f, "alice", "/mcp", "initialize", map[string]string{"protocolVersion": protocol}, nil)
+	sid := init.Header().Get("Mcp-Session-Id")
+	if e := events(1)[0]; sid == "" || e.Operation != "initialize" || e.Outcome != "success" || e.Nested {
+		t.Fatal(e)
+	}
+	post(t, f, "alice", "/mcp", "initialize", nil, map[string]string{"Mcp-Session-Id": sid})
+	if e := events(1)[0]; e.RPCCode != -32602 || e.ErrorCode != "invalid_params" || e.Outcome != "error" {
+		t.Fatal(e)
+	}
+	expect(t, rpc(t, f, "alice", "tools/list", nil), "lookup")
+	if e := events(1)[0]; e.Operation != "tools/list" || e.Attempts != 0 || e.Nested || e.CodeMode {
+		t.Fatal(e)
+	}
+	expect(t, rpc(t, f, "alice", "resources/read", map[string]string{"uri": "skill://testing"}), "skill body")
+	if e := events(1)[0]; e.Operation != "resources/read" || e.Tool != "" || e.Attempts != 1 || e.RequestedTarget != "" {
+		t.Fatal(e)
+	}
+	expectError(t, rpc(t, f, "alice", "resources/read", map[string]string{"uri": "skill://testing?token=canary"}), -32003)
+	if e := events(1)[0]; e.RPCCode != -32003 || e.Outcome != "denied" || e.Attempts != 0 {
+		t.Fatal(e)
+	}
+	for _, status := range []string{"MISS", "HIT"} {
+		expect(t, tool(t, f, "alice", "lookup", map[string]any{"path": "canary"}), "read:")
+		e := events(1)[0]
+		if e.Tool != "read" || e.RequestedTarget != "lookup" || e.Transport != "streamable_http" || e.CacheStatus != status || e.Nested || e.Operation != "tools/call" || (e.Attempts == 1) != (status == "MISS") {
+			t.Fatal(e)
+		}
+	}
+	code := func(name string, args map[string]any) response {
+		t.Helper()
+		w := post(t, f, "alice", "/mcp", "tools/call", map[string]any{"name": name, "arguments": args}, map[string]string{"X-MCP-Code-Mode": "true"})
+		var reply response
+		must(t, json.Unmarshal(w.Body.Bytes(), &reply))
+		return reply
+	}
+	expect(t, code("search", map[string]any{"query": "canary"}), "[]")
+	if e := events(1)[0]; e.Tool != "search" || !e.CodeMode || e.Nested || e.Attempts != 0 {
+		t.Fatal(e)
+	}
+	expect(t, code("execute", map[string]any{"tool": "lookup", "arguments": map[string]any{"fail": true}}), `"isError":true`)
+	for _, e := range events(2) {
+		if !e.CodeMode || e.Status != 200 || e.ErrorCode != "tool_error" || e.Outcome != "error" || e.RPCCode != 0 || e.Nested != (e.Tool == "read") {
+			t.Fatal(e)
+		}
+	}
+	expect(t, code("execute", map[string]any{"code": `mcp.call("lookup", {path:"one"}); return mcp.call("lookup", {path:"two"})`}), "two")
+	nested := 0
+	for _, e := range events(3) {
+		if !e.CodeMode || e.Operation != "tools/call" || e.Outcome != "success" {
+			t.Fatal(e)
+		}
+		if e.Nested {
+			nested++
+			if e.Tool != "read" || e.ActualProviderOrServer != "docs" || e.Attempts != 1 {
+				t.Fatal(e)
+			}
+		} else if e.Tool != "execute" || e.Attempts != 0 {
+			t.Fatal(e)
+		}
+	}
+	if nested != 2 {
+		t.Fatalf("got %d nested tool invocations, want 2", nested)
 	}
 }
 

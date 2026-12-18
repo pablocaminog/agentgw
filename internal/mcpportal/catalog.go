@@ -13,6 +13,7 @@ import (
 
 	"github.com/pablocaminog/agentgw/internal/auth"
 	"github.com/pablocaminog/agentgw/internal/config"
+	"github.com/pablocaminog/agentgw/internal/telemetry"
 )
 
 type CatalogStore interface {
@@ -99,7 +100,7 @@ func (s *Server) allowed(ctx context.Context, portal, kind, alias string) ([]Ent
 	}
 	out := all[:0]
 	for _, e := range all {
-		if s.policy.MCP(id, portal, e.Server, e.Name, nil) {
+		if s.policy.MCPEntry(id, portal, e.Server, e.Kind, e.Name, nil) {
 			out = append(out, e)
 		}
 	}
@@ -112,7 +113,7 @@ func (s *Server) Sync(ctx context.Context) error {
 		if c.AuthMode == "per_user_oauth" && auth.Identity(ctx).Subject == "" {
 			continue
 		}
-		if err := s.syncServer(ctx, key, false); err != nil {
+		if err := s.syncServer(ctx, key, nil); err != nil {
 			failures = append(failures, fmt.Errorf("sync %s: %w", key, err))
 		}
 	}
@@ -121,22 +122,32 @@ func (s *Server) Sync(ctx context.Context) error {
 
 // A background sync never impersonates a random user. The first authorized
 // discovery can seed a per-user OAuth catalog when no admin grant exists.
-func (s *Server) bootstrap(ctx context.Context, portal string) *rpcError {
+func (s *Server) bootstrap(ctx context.Context, event *telemetry.Event) *rpcError {
+	portal := event.Portal
+	var discovered string
 	for _, server := range s.cfg.Portals[portal].Servers {
 		if s.cfg.Servers[server].AuthMode != "per_user_oauth" || !s.policy.MCP(auth.Identity(ctx), portal, server, "", nil) {
 			continue
 		}
-		if err := s.syncServer(ctx, server, true); err != nil {
+		before := event.Attempts
+		if err := s.syncServer(ctx, server, event); err != nil {
+			s.attribute(ctx, event, server)
 			if errors.Is(err, errUnauthorized) {
 				return s.login(server)
 			}
 			return upstreamFailure
 		}
+		if event.Attempts > before {
+			discovered = server
+		}
+	}
+	if event.Attempts == 1 {
+		s.attribute(ctx, event, discovered)
 	}
 	return nil
 }
 
-func (s *Server) syncServer(ctx context.Context, key string, missingOnly bool) error {
+func (s *Server) syncServer(ctx context.Context, key string, bootstrap *telemetry.Event) error {
 	up := s.upstreams[key]
 	select {
 	case up.lock <- struct{}{}:
@@ -144,10 +155,10 @@ func (s *Server) syncServer(ctx context.Context, key string, missingOnly bool) e
 		return ctx.Err()
 	}
 	defer func() { <-up.lock }()
-	if missingOnly && up.synced {
-		return nil
-	}
-	if missingOnly {
+	if bootstrap != nil {
+		if up.synced {
+			return nil
+		}
 		var n int
 		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM mcp_tools_catalog WHERE server_id=?`, key).Scan(&n); err != nil {
 			return err
@@ -161,6 +172,9 @@ func (s *Server) syncServer(ctx context.Context, key string, missingOnly bool) e
 	credential, err := s.credential(ctx, key)
 	if err != nil {
 		return err
+	}
+	if bootstrap != nil {
+		bootstrap.Attempts++
 	}
 	conn, err := up.transport.connect(ctx, credential)
 	if err != nil {

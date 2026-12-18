@@ -4,7 +4,7 @@
 
 Agent Gateway is a single Go executable. Applications send model requests to its AI Gateway. Agents discover and invoke approved tools through its MCP Portal. Operators configure both with a local file, manage credentials and approvals through the admin listener, and correlate activity using a trace ID.
 
-**Deployment boundary:** run one instance with a writable local SQLite database. No Redis, PostgreSQL, external JavaScript runtime or hosted control plane is required or configured. The browser UI covers OAuth device entry and consent, not administration. The Dockerfile and Compose stack are provided; image and Compose execution remain unverified. The tested paths use native builds and local upstream fixtures, not live vendor accounts.
+**Deployment boundary:** run one instance with a writable local SQLite database. No Redis, PostgreSQL, external JavaScript runtime or hosted control plane is required or configured. The browser supports OAuth consent, email action review and an optional read-only analytics view. Configuration and administrative mutations remain agent and CLI operations. The Dockerfile and Compose stack are provided; image and Compose execution remain unverified. The tested paths use native builds and local upstream fixtures, not live vendor accounts.
 
 ## Contents
 
@@ -18,6 +18,8 @@ Agent Gateway is a single Go executable. Applications send model requests to its
 - [Choose upstream credentials](#choose-upstream-credentials)
 - [Automatic model selection](#automatic-model-selection)
 - [Publish an MCP portal](#publish-an-mcp-portal)
+- [Identity and human action review](#identity-and-human-action-review)
+- [Analytics and HTTP delivery](#analytics-and-http-delivery)
 - [Inspect content and export audit events](#inspect-content-and-export-audit-events)
 - [Operate and troubleshoot](#operate-and-troubleshoot)
 
@@ -279,6 +281,33 @@ Prices are illustrative USD per million tokens. Replace them with your contract 
 
 Inspect `X-Gateway-Requested-Model`, `X-Gateway-Provider`, `X-Gateway-Model`, `X-Gateway-Fallback-Chain` and `X-Gateway-Cache` to see what served a request. For streaming chat, send `"stream":true` and use `curl -N`.
 
+### Set up a provider preset
+
+Run `./gateway provider list` to check which default key variables are populated, without revealing values. For an existing deployment, set `CFG=./deployment/gateway.yaml`, then choose the relevant command:
+
+```sh
+./gateway provider add openai --config "$CFG" --name primary --route assistant --model gpt-4.1
+./gateway provider add cloudflare --config "$CFG" --account-id "$CF_ACCOUNT_ID" --gateway-id default
+./gateway provider add bedrock --config "$CFG" --region us-east-1
+./gateway validate --config "$CFG"
+```
+
+`--key-env NAME` writes an explicit `${NAME}` reference and requires that variable to be set. Without this flag, missing implicit keys allow staging a preset but do not permit authenticated inference. The CLI does not grant policy access or reload a running gateway. Review the changes before `apply`.
+
+| Preset | Default API root | Key environment variable |
+|---|---|---|
+| `openai` | `https://api.openai.com/v1` | `OPENAI_API_KEY` |
+| `anthropic` | `https://api.anthropic.com/v1` | `ANTHROPIC_API_KEY` |
+| `gemini` | `https://generativelanguage.googleapis.com/v1beta` | `GEMINI_API_KEY` |
+| `xai` | `https://api.x.ai/v1` | `XAI_API_KEY` |
+| `deepseek` | `https://api.deepseek.com/v1` | `DEEPSEEK_API_KEY` |
+| `openrouter` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` |
+| `vercel` | `https://ai-gateway.vercel.sh/v1` | `AI_GATEWAY_API_KEY` |
+| `cloudflare` | `https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1` | `CLOUDFLARE_API_TOKEN` |
+| `bedrock` | `https://bedrock-runtime.{region}.amazonaws.com/openai/v1` | `AWS_BEARER_TOKEN_BEDROCK` |
+
+Explicit fields override defaults. Only use trusted API roots: credentials go there. Cloudflare sends `cf-aig-gateway-id` when configured; `@cf/` models require it. Bedrock short-term keys last at most 12 hours. Rotate and reload, or use SigV4. `doctor` treats 404/405/501 on model lists as unsupported and skips dynamic credentials.
+
 ## Choose upstream credentials
 
 Gateway authentication and provider authentication are separate. Define each entry under `ai_gateway.providers`. Use a [preset](README.md#provider-presets) or supply `type` and `base_url`. Keep an existing `auth_mode` **or** use `auth.mode`, never both. Paths in `auth` resolve from the configuration directory. Only trust configuration from operators: it can set outbound endpoints, file sources and signing roles.
@@ -408,6 +437,42 @@ Use `kind` of `tools`, `prompts` or `resources`; statuses are `approved`, `disab
 
 Tool-result caching requires both `read_only: true` and a positive `cache_ttl`. The operator is responsible for confirming read-only behavior. Keys include portal, server, tool, schema, authentication mode, upstream identity and arguments. Per-user OAuth results are separated by subject. Shared credentials can produce shared cache hits; do not use them for user-private results.
 
+### Identity and human action review
+
+[governance.yaml](examples/governance.yaml) combines three independent controls. First, verify the caller and `mcp` scope. Then require every configured `identity` rule along the portal → server → raw tool path, in addition to ordinary policy, catalog status and CEL. Finally, require permission to perform this individual action. Changing a catalog status to `approved` does **not** approve a write.
+
+`identity` supports `subjects`, `groups`, `tokens` (IDs only), `issuers` (exact signed `iss`) and `auth_methods` (e.g. `api_key`, `service_token`, `oidc_jwt`, `oauth2`, `mtls`). Entries within a list are alternatives. Every populated list must match. Absent rules add no restriction. A local API key cannot satisfy an issuer restriction. Use the qualified identity from the audit event for multi-IdP contacts. The portal guard runs before session access; denied entries are hidden from discovery and rechecked on every call, including Code Mode. `policy_simulate` accepts `issuer` and can check just `portal`, `portal` plus `server`, or all three with `tool` and `arguments`. It never sends mail or grants approval.
+
+```yaml
+mcp_portal:
+  approvals:
+    ttl: 10m
+    contacts: {alice: alice@example.org}
+    smtp: {addr: 'smtp.example.org:587', from: reviews@example.org, username: reviews@example.org, password: '${SMTP_PASSWORD}'}
+  portals:
+    default:
+      servers: [docs]
+      identity: {groups: [engineering]}
+  servers:
+    docs:
+      transport: streamable_http
+      url: https://docs.example.org/mcp
+      identity: {auth_methods: [api_key], tokens: [alice-dev]}
+      tools:
+        read: {status: approved, read_only: true, approval: {mode: auto}}
+        write: {status: approved, identity: {subjects: [alice]}, approval: {mode: self}}
+        delete: {status: approved, approval: {mode: third_party, email: manager@example.org}}
+```
+
+For every invocation on a server (tools, prompts and resource reads), place `approval: {mode: third_party, email: manager@example.org}` directly under that server instead. Discovery is not an action. A server-level human rule cannot be weakened or redirected at tool level. When no human rule applies, `auto` is the default; this does not enable disabled catalog entries.
+
+1. **Request:** after identity, catalog, CEL and DLP checks, the gateway resolves `self` to the configured subject contact or `third_party` to the designated different address. Both modes require a trusted subject contact. Missing contacts, matching requester/reviewer mailboxes or delivery failure do not authorize the call. Use separate controlled mailboxes; aliases or shared inboxes are not proof of independent people.
+2. **Review:** RPC `-32008` returns `approval_id`, `mode` and `state` under `error.data`, never the link. The reviewer opens the emailed link at `server.origin/approvals/review`, checks requester, destination and exact post-inspection arguments and selects **Approve once** or **Deny**. Opening the page does not execute or approve anything. This is mailbox-based authorization, not another login. Protect links like credentials, suppress query strings in proxy logs and keep agents out of reviewer mailboxes. Never put secrets in tool arguments. An email link holder can view those arguments even with audit payloads disabled.
+3. **Retry:** after human confirmation the same caller retries the exact action. Current policies still apply. Approval is consumed atomically before execution, not after success. No cached response substitutes for a reviewed action. A change to caller, credential ID, issuer, roles, portal, upstream, tool, schema or inspected arguments needs a new approval. Identical pending retries reuse the request. `-32009` means denied; `-32010` means unavailable. Stop rather than retrying in a loop. For Code Mode, isolate a write in a single call; rerunning a multi-action script may repeat earlier effects.
+4. **Expiry:** default 10 minutes, maximum one hour. Denials hold until expiry. Pending reviews and unused authorizations live in memory and are invalidated by restart or reload. No action runs in the background. Use `approval_id` across initial request, `approval/decision` and retry to investigate. Review counts in analytics are historical events, not a live inbox.
+
+Set the exact external `server.origin` using HTTPS (HTTP only for loopback). SMTP requires verified STARTTLS or `implicit_tls: true` for direct TLS. The sole plaintext exception is an unauthenticated local preview on a literal loopback IP without STARTTLS. The alert contains the link, not the proposed arguments. Neither the reviewer address nor link belongs in agent logs.
+
 ### Code Mode
 
 | `code_mode` | Exposed tool interface |
@@ -464,7 +529,40 @@ Runtime access logs go to stderr (`json` or `text`). Audit events include verifi
 
 Each sink inherits the storage mode unless overridden. `stdout` writes JSON lines; `jsonl_file` rotates to `.1` at `max_bytes` (default 10 MiB); `http_batch` sends batches; `otlp_http` sends logs to the supplied path or `/v1/logs`. Header secret references must contain the **entire** header value, including any Bearer prefix. Async exports have bounded queues; do not assume guaranteed delivery. `retention_days: 0` disables SQLite audit pruning, not logging. Exported files need separate retention controls.
 
+### Analytics and HTTP delivery
+
+Set `telemetry.dashboard: true`, then open `/admin/analytics/` on the private admin listener. Only static assets and the sign-in form load without a token. The dashboard queries the same admin-only API as agents. Use a trusted browser and loopback or HTTPS: the interface is read-only, **the admin token is not**. It stays in tab memory, not the URL or browser storage. Disconnect or reload to clear it. On a remote host, use a private tunnel to the admin listener rather than exposing the port. A separate `simulate` run writes only to its isolated fixture; send actual requests to the running gateway to populate its history.
+
+```yaml
+telemetry:
+  dashboard: true
+  payload_storage: metadata_only
+  retention_days: 30
+  sinks:
+    - type: http
+      url: https://collector.example.org/events
+      headers: {Authorization: '${LOG_AUTH_HEADER}'}
+      retries: 3
+      payload_storage: none
+```
+
+`http` posts one JSON event. `http_batch` posts an array; set `batch_size` (default 100, max 1,000) and `flush_interval` (default 1s, max 1m). `otlp_http` wraps the event JSON in OTLP log records. Use trusted HTTPS endpoints; keep credentials in secret-backed headers, never query strings. Sinks export **audit events**, not process stderr, raw access logs or the SQLite backlog. Event IDs are local to one database. Accept with any 2xx. Redirects are not followed. For transient network errors and HTTP 408, 429 or 5xx, `retries` (default 0, maximum 5) enables exponential delays from 100 ms or `Retry-After`, capped at two seconds. Deduplicate using `Idempotency-Key`, stable for one delivery and its retries. HTTP attempts time out after five seconds. Each independent 256-event memory queue can drop events under pressure; no durable replay is implied. Delivery totals are per running process, not per time filter. `queued` excludes active batches. `delivered`, `failed` and `dropped` count events; `retries` counts additional POSTs. Check the latest status and success/failure timestamps before trusting a collector.
+
+**Fields and privacy.** Existing audit history includes timing, correlation, subject, upstream identity, cache, tokens, cost, DLP and fallback chain. New events distinguish the client operation, verified token ID (not secret), issuer, gateway, policy, stream, route reason, network attempts, upstream status, usage source and stable failure reason. MCP adds portal, server, raw tool, transport, JSON-RPC code, Code Mode, nested calls and action-review state. A tool result with `isError: true` is a logical error even over HTTP 200. Admission failures appear without request bodies. Use `X-Trace-Id` for a workflow and optional `X-AGW-App` for a non-sensitive client label (1–64 ASCII letters, digits, dot, underscore, colon or dash). These labels are untrusted and never authorize access. Metadata can still identify people and projects. Keep export policies at `none` or `metadata_only` unless explicitly approved. The dashboard and admin APIs never return stored prompts, responses or tool arguments.
+
+```sh
+ops "$ADMIN/admin/v1/analytics" -d '{"plane":"mcp_portal","group_by":"tool","rank_by":"errors","filters":{"portal":"default"},"limit":20}'
+```
+
+Use the same JSON arguments for `analytics_query` via Admin MCP. The report spans `[since, until)` in RFC 3339 (default last 24h, maximum 31 days). `previous` uses the preceding equal interval of retained events. History is not sampled: `limit` (1–100, default 25) limits only groups and recent rows. `series` has 24 equal buckets for normal ranges. Rank by `requests`, `cost`, `tokens`, `latency` (P95), or `errors`. Select `plane`, `trace_id`, `outcome` or exact string `filters`. Group or filter by `provider` (also MCP server), `model`, `target`, `identity`, `token_id`, `issuer`, `app`, `gateway`, `portal`, `tool`, `operation`, `transport`, `policy`, `tier`, `profile`, `auth_mode`, `cache`, `status`, `error`, `outcome`, `stream`, `code_mode`, `dlp`, `usage_source`, `approval_id`, `approval_mode`, `approval_state` or `plane`. Narrow the range if more than 10,000 groups match or the 20-second query deadline expires. The web view exports displayed aggregate rows as CSV. Select an event to follow its trace across both planes in the selected range.
+
+`requests` counts data-plane audit events including discovery, denials and human decisions. Nested Code Mode calls are excluded unless `include_nested: true`. `errors` excludes denials, limits, DLP blocks and pending reviews; each counts separately. DLP counts affected events, not matches. Gateway cache rate is hits / (hits + misses), excluding bypass. Provider cached and reasoning tokens are details, not extra billable totals. Spend uses configured rates and available usage; missing prices do not imply free inference. TTFT uses only positive samples. Older rows lack new dimensions and infer outcome from known status; earlier unrecorded requests cannot be reconstructed.
+
+Design references: [OpenRouter Activity](https://openrouter.ai/docs/guides/features/activity) for shared filters, ranked usage, trend and exports; [Cloudflare AI Gateway](https://developers.cloudflare.com/ai-gateway/observability/analytics/) for costs, requests, errors and caching; [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/observability-and-spend/observability) for latency and key attribution. Agent Gateway applies those views to local AI and MCP events, not vendor invoices.
+
 ## Operate and troubleshoot
+
+For **live acceptance** use a dedicated deployment matching [the fixture contract](internal/verify/runner.go) and [test configuration](internal/verify/fixture.go). Supply distinct `GATEWAY_ADMIN_TOKEN`, `GATEWAY_TEST_TOKEN`, `GATEWAY_OTHER_TOKEN` and `GATEWAY_BUDGET_TOKEN` through the environment. Run `gateway verify --target https://fixture.example.org --admin-url https://admin.fixture.example.org --output json`. Do not run alongside catalog writers. The runner calls upstreams, temporarily approves a tool, and issues and revokes short-lived credentials.
 
 The admin listener serves REST and stateless MCP. `GET /healthz` is available on both listeners without authentication. It checks database reachability, not upstream availability. `gateway healthcheck --url URL` probes it. Use the admin scope for these operations:
 
@@ -474,6 +572,7 @@ The admin listener serves REST and stateless MCP. `GET /healthz` is available on
 | Review or change catalog | `GET /catalog`, `POST /catalog/sync`, `POST /catalog/status` | `mcp_list_pending_tools`, `mcp_approve_tool` |
 | Evaluate policy without spending | `POST /simulate` | `policy_simulate` |
 | Read event metadata | `GET /audit` | `audit_query` |
+| Analyze activity and delivery | `POST /analytics` | `analytics_query` |
 | Check health and metrics | `GET /health`, `GET /metrics` | `gateway_doctor` runs a broader preflight |
 | Run isolated acceptance | CLI `verify --self-test` | `gateway_verify` |
 
@@ -516,4 +615,4 @@ CLI logs support `--status`, `--limit` (1–1000), RFC 3339 or duration `--since
 | Script `-32005` or `-32006` | Reduce work or calls before adjusting portal timeout or call limit. |
 | Server stops after apply | Check file path, environment, database, master key and listener permissions. Restore the intended configuration and restart. |
 
-Commands exit `0` on success and `1` on failure. Inspect stderr for command errors and stdout for diagnostic reports. For a live acceptance run, follow the [dedicated fixture requirements](internal/verify/runner.go) and [CLI instructions](README.md#verify-and-operate). `--target` makes real upstream calls, temporarily changes a fixture approval and creates and revokes recovery credentials. Do not use it as a routine production health probe.
+Commands exit `0` on success and `1` on failure. Inspect stderr for command errors and stdout for diagnostic reports. Do not use `verify --target` as a routine production health probe.

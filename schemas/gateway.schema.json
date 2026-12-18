@@ -113,6 +113,44 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "Approval": {
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "self",
+            "third_party"
+          ]
+        },
+        "email": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "mode"
+      ]
+    },
+    "ApprovalConfig": {
+      "properties": {
+        "ttl": {
+          "type": "string"
+        },
+        "smtp": {
+          "$ref": "#/$defs/SMTPConfig"
+        },
+        "contacts": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "AuthConfig": {
       "properties": {
         "tokens": {
@@ -396,6 +434,42 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "IdentityRule": {
+      "properties": {
+        "subjects": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tokens": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "issuers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "auth_methods": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "MCPPolicy": {
       "properties": {
         "subjects": {
@@ -443,6 +517,9 @@
     },
     "MCPPortalConfig": {
       "properties": {
+        "approvals": {
+          "$ref": "#/$defs/ApprovalConfig"
+        },
         "portals": {
           "additionalProperties": {
             "$ref": "#/$defs/Portal"
@@ -470,6 +547,12 @@
     },
     "MCPServer": {
       "properties": {
+        "identity": {
+          "$ref": "#/$defs/IdentityRule"
+        },
+        "approval": {
+          "$ref": "#/$defs/Approval"
+        },
         "transport": {
           "type": "string",
           "enum": [
@@ -624,6 +707,9 @@
     },
     "Portal": {
       "properties": {
+        "identity": {
+          "$ref": "#/$defs/IdentityRule"
+        },
         "servers": {
           "items": {
             "type": "string"
@@ -834,6 +920,31 @@
         "targets"
       ]
     },
+    "SMTPConfig": {
+      "properties": {
+        "addr": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "implicit_tls": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "addr",
+        "from"
+      ]
+    },
     "ServerConfig": {
       "properties": {
         "listen": {
@@ -863,11 +974,18 @@
     },
     "Sink": {
       "properties": {
+        "retries": {
+          "type": "integer"
+        },
+        "flush_interval": {
+          "type": "string"
+        },
         "type": {
           "type": "string",
           "enum": [
             "stdout",
             "jsonl_file",
+            "http",
             "http_batch",
             "otlp_http"
           ]
@@ -948,6 +1066,9 @@
     },
     "TelemetryConfig": {
       "properties": {
+        "dashboard": {
+          "type": "boolean"
+        },
         "format": {
           "type": "string"
         },
@@ -1025,6 +1146,12 @@
     },
     "Tool": {
       "properties": {
+        "identity": {
+          "$ref": "#/$defs/IdentityRule"
+        },
+        "approval": {
+          "$ref": "#/$defs/Approval"
+        },
         "alias": {
           "type": "string"
         },

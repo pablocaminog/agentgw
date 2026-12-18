@@ -1,98 +1,105 @@
 # Agent Gateway
 
-[Technical guide: available features, configuration, client integration and operations](TECHNICAL.md)
+**Let your agents read the repo. Make them ask before they ship.**
 
-One Go binary for model inference and curated MCP access. The two data planes share authentication, inspection, storage and trace IDs, **not authorization**. SQLite is local state, not a distributed rate limiter. No external database, JavaScript runtime or Docker daemon is needed to run the binary.
+Agent Gateway is a self-hosted AI gateway and [Model Context Protocol (MCP)](TECHNICAL.md#publish-an-mcp-portal) portal. Give each agent access to the models and tools it needs, set a spending limit, and put a human in charge of sensitive actions.
 
-## Deploy Agent Gateway
+[**Try it without API keys**](#try-it-without-api-keys) · [Deploy with your agent](#deploy-with-your-agent) · [Technical guide](TECHNICAL.md) · [Example policies](examples/governance.yaml)
 
-**[Open the deployment assistant](docs/index.html)** · [Manual installation](DEPLOY.md)
+![Agent Gateway dashboard showing AI requests, MCP calls, denials, model spend and latency from the local demo](docs/activity.png)
 
-Open `docs/index.html` in a browser, choose a method or leave **Help me choose** selected, then click **Copy deployment prompt**. Paste it into a coding agent with access to your checkout. It will inspect prerequisites, ask before changing your machine, and guide you through installation and verification. Copying the prompt runs nothing.
+*The optional dashboard shows model usage and tool activity together. The numbers above come from local test traffic.*
 
-GitHub displays HTML as source. Download the file and open it locally, or, from this checkout, run `open docs/index.html` (macOS) or `xdg-open docs/index.html` (Linux desktop). No web server or account required.
+## One place to answer “What did the agent do?”
 
-| Choose | When | Start here |
-|---|---|---|
-| [Native binary](DEPLOY.md#native-binary) | Try it locally without Docker | `make build` |
-| [Docker Compose](DEPLOY.md#docker-compose) | Keep the gateway and its SQLite volume together | `docker compose config --quiet` |
-| [Linux systemd](DEPLOY.md#linux-systemd) | Start on boot under a dedicated user | [Review the unit](deploy/agentgw.service) |
+A coding agent can spend money on a model, change a file and publish a release in a single session. A provider bill tells you what the model cost. A tool log tells you what ran. Neither tells you who authorized the release.
 
-The starter has no paid providers or approved tools. After [checking the running service](DEPLOY.md#verify-the-running-gateway), configure a provider below or [try local mock upstreams](TECHNICAL.md#run-a-working-example). The examples below use the native binary and `CFG` path from the installation guide.
+Agent Gateway lets you follow both sides of that session. Send the same `X-Trace-Id` with model and tool calls to see which model answered, what it cost, which tools ran and where a human stepped in.
 
-### Deploy a container
+| What you want | What you can do |
+|---|---|
+| **Keep provider keys out of agent configs** | Give agents scoped gateway credentials. Keep upstream keys in the gateway or use [workload identity and per-user OAuth](TECHNICAL.md#choose-upstream-credentials). |
+| **Stop one agent from spending the team’s budget** | Give it a dedicated policy with a USD budget and request and token limits. [See how reservations work](TECHNICAL.md#route-and-govern-model-requests). |
+| **Switch providers without rewriting clients** | Give clients a stable alias. Route by cost, latency or quality and fall back only to [permitted models](TECHNICAL.md#automatic-model-selection). |
+| **Keep sensitive actions under human control** | Restrict access by portal, server and tool. Require [one-time approval](TECHNICAL.md#identity-and-human-action-review) for a specific write. |
+| **Investigate without collecting every prompt** | Audit metadata by default, inspect traces in the dashboard, or [export events over HTTP or OTLP](TECHNICAL.md#analytics-and-http-delivery). |
 
-[**Railway**](docs/index.html#railway) · [**Render**](docs/index.html#render) · [**Fly.io**](docs/index.html#fly) · [**Docker Compose**](docs/index.html#docker)
+## Try it without API keys
 
-Open the [assistant](docs/index.html) locally for one-click prompt copying. For a native Render launch, use the button below **after this checkout's `render.yaml` and cloud image files are on the linked repository's default branch**. For a fork, enter its repository URL in the assistant instead. Render asks for confirmation and bills for the service and disk.
+With Go 1.27 and Make installed, run the gateway against disposable local model and tool servers. No cloud account, Docker or paid inference required.
+
+```sh
+git clone https://github.com/pablocaminog/agentgw.git
+cd agentgw
+make verify
+```
+
+Look for `"passed":true` in the JSON report. The checks include a denied model, a provider failure, a secret split across streaming chunks, and two users who should see different tools.
+
+**Want to make your own requests?** [Run the interactive demo](TECHNICAL.md#run-a-working-example) to send a chat completion, trigger a cache hit, call an MCP tool and inspect the shared trace.
+
+## Decide where the agent needs to stop
+
+Suppose your agent maintains documentation. It should read freely, ask you before editing, and get a second person’s approval before deleting anything. Here’s the `tools` section of that MCP server:
+
+```yaml
+tools:
+  read:
+    status: approved
+    read_only: true
+    approval: {mode: auto}
+  write:
+    status: approved
+    approval: {mode: self}
+  delete:
+    status: approved
+    approval: {mode: third_party, email: manager@example.org}
+```
+
+`approved` makes a tool available to authorized callers. It does **not** approve every use. For a sensitive call, the reviewer gets an email showing where to inspect the exact proposed action. Approval lets the original caller retry it once. Change the arguments and the agent has to ask again.
+
+[See the complete configuration](examples/governance.yaml), including trusted contacts, SMTP, identity rules and log delivery. Keep reviewer inboxes separate from the agent.
+
+## Choose a model without locking it into your code
+
+Use your existing OpenAI, Anthropic or Gemini client. Point it at the gateway and choose a route alias. With [automatic routing](examples/auto-routing.yaml) enabled, send `"model": "auto"` or choose a preference:
+
+| Model | Prefer |
+|---|---|
+| `auto:cheap` | Lower estimated cost |
+| `auto:fast` | Faster first token |
+| `auto:best` | Higher configured quality for the task |
+| `auto:local` | Local models, with allowed cloud fallback |
+
+The gateway checks capabilities, context length, permissions, health and budget before ranking candidates. The default classifier makes no extra model call. **For local-only data, restrict the provider allowlist** rather than relying on `auto:local`.
+
+### Provider presets
+
+OpenAI · Anthropic · Google Gemini · xAI · DeepSeek · OpenRouter · Vercel AI Gateway · Cloudflare · AWS Bedrock
+
+You can also connect an OpenAI-compatible server such as Ollama. [Add your first provider](TECHNICAL.md#set-up-a-provider-preset) or [inspect all nine presets](examples/providers-presets.yaml).
+
+## Deploy with your agent
+
+After cloning the repo, open `docs/index.html` in a browser. Choose **Help me choose** or pick a deployment target, then click **Copy deployment prompt**. Paste it into your coding agent in the checkout. It will guide you through prerequisites, credential setup and verification. Copying the prompt runs nothing.
+
+Prefer to do it yourself? Agent Gateway ships as one Go binary with local SQLite storage. Run **one instance per database** and keep the admin listener private.
+
+| Where you want to run it | Get started |
+|---|---|
+| Your laptop | [Native binary for macOS or Linux](DEPLOY.md#native-binary) |
+| A Docker host | [Docker Compose with persistent storage](DEPLOY.md#docker-compose) |
+| A Linux server | [Dedicated systemd service](DEPLOY.md#linux-systemd) |
+| A managed container | [Railway](DEPLOY.md#railway) · [Render](DEPLOY.md#render) · [Fly.io](DEPLOY.md#flyio) |
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/pablocaminog/agentgw)
 
-[Hosting instructions and prerequisites](DEPLOY.md#hosted-containers) · A Railway native badge needs a tested template ID. Fly.io uses `fly launch`; Docker Compose runs locally. No agent button itself provisions resources.
-
-## Configure
-
-Use [the schema](schemas/gateway.schema.json) and [worked example](examples/gateway.yaml). YAML and JSON accept duration strings such as `5m`. Secret fields accept `${ENV_NAME}` or `file:///absolute/path`; `storage.master_key` is 32 random bytes encoded with standard Base64. Back up the master key separately from the SQLite database. Use `validate`, then `apply --config PATH` against the same path, database and secret environment used by `serve`. Apply reconciles managed tokens and tool approvals, then publishes a configuration fingerprint to SQLite. The single-instance server drains sessions and reloads within the polling interval. Change storage locations with a controlled restart. A revoked ID stays revoked across config reloads. Never use an untrusted config: it controls upstream URLs, file reads and stdio subprocesses.
-
-- **Auth:** Bearer, `x-api-key`, `x-goog-api-key`, `cf-aig-authorization`, verified `Cf-Access-Jwt-Assertion`, or paired `X-Service-Client-Id`/`X-Service-Client-Secret` (also `CF-Access-*`). Query keys, `ip_keys` and client certificate bindings are opt-in. Only configure `trusted_proxies` for proxies that sanitize forwarded addresses. Configure `server.origin` to the externally visible origin. Use TLS for remote deployment (`cert_file`, `key_file`, optionally `client_ca` and `require_client_cert`). Keep admin on loopback.
-- **OAuth:** configure `auth.users` with `subject`, bcrypt `password_hash`, `groups` and data `scopes`, or `auth.oidc` with issuer, audience, client ID/secret and `/oauth/oidc/callback`. DCR clients cannot receive admin or client-credentials grants; provision machines in `auth.clients`. Device users visit `/oauth/device`. Configure each per-user server's OAuth callback as `/oauth/mcp/{server}/callback`; start browser authorization with an authenticated request to `/oauth/mcp/{server}/authorize`. Do not substitute service credentials for missing grants.
-- **Models:** `byok` encrypts the provider key in the vault, `standard` suits local unauthenticated servers, and `passthrough` accepts an explicit `X-Gateway-Upstream-Key` separate from gateway auth. Native provider calls and cross-provider conversational translations use configured aliases. Unsupported conversions are rejected. Lower target priority runs first; weight chooses within a tier. Fallback stays within the selected policy. Once AI policies exist, unmatched calls are denied. Policy IDs share rolling RPM/TPM and fixed-window USD budgets across matched identities. Set contracted USD per million input/output tokens for every budgeted provider/model. Reservations use estimates, then settle actual reported usage; upstream billing may exceed estimates. HTTP 429 distinguishes `budget_exhausted` and `rate_limited`.
-- **Tools:** new items are disabled unless explicitly configured otherwise. Review `/admin/v1/catalog` before approving. Match policies against upstream names, not aliases. `code_mode: offer` honors `X-MCP-Code-Mode: true`; `required` forces `search`/`execute`. Execute either `{"tool":"read_doc","arguments":{"path":"/workspace/a"}}` or `{"code":"() => mcp.listTools()"}`. The JS runtime has no host filesystem or network API, with call and time limits; it is not OS memory isolation. Keep Code Mode disabled for untrusted workloads without a separate resource boundary. Only explicitly `read_only` tools with positive `cache_ttl` cache results. Restrict `env_allowlist` for local child processes.
-- **Privacy:** default audit storage is metadata-only. Configure each export sink's payload mode independently. Protect SQLite and exported files: response caches and full payloads may contain sensitive content. `Cache-Control: no-cache` bypasses inference caching. Set the DLP streaming window at least as large as partial custom matches. Propagate `X-Trace-Id` across model/tool calls, then query `gateway logs --trace-id ID`.
-
-## Provider presets
-
-Run `./gateway provider list` to see each default key variable and whether it is set. The command never prints its value. To add a provider and optionally a route to an existing configuration:
-
-```sh
-./gateway provider add openai --config "$CFG" --name primary --route assistant --model gpt-4.1
-./gateway provider add cloudflare --config "$CFG" --account-id "$CF_ACCOUNT_ID" --gateway-id default
-./gateway provider add bedrock --config "$CFG" --region us-east-1
-./gateway validate --config "$CFG"
-```
-
-`--key-env NAME` writes an explicit `${NAME}` reference and requires that variable to be set. Without this flag, missing implicit keys allow staging a preset, but do not permit authenticated inference. The CLI does not grant policy access or reload a running gateway. Review the changes before `apply`. See [all nine preset examples](examples/providers-presets.yaml).
-
-| Preset | Default API root | Key environment variable |
-|---|---|---|
-| `openai` | `https://api.openai.com/v1` | `OPENAI_API_KEY` |
-| `anthropic` | `https://api.anthropic.com/v1` | `ANTHROPIC_API_KEY` |
-| `gemini` | `https://generativelanguage.googleapis.com/v1beta` | `GEMINI_API_KEY` |
-| `xai` | `https://api.x.ai/v1` | `XAI_API_KEY` |
-| `deepseek` | `https://api.deepseek.com/v1` | `DEEPSEEK_API_KEY` |
-| `openrouter` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` |
-| `vercel` | `https://ai-gateway.vercel.sh/v1` | `AI_GATEWAY_API_KEY` |
-| `cloudflare` | `https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1` | `CLOUDFLARE_API_TOKEN` |
-| `bedrock` | `https://bedrock-runtime.{region}.amazonaws.com/openai/v1` | `AWS_BEARER_TOKEN_BEDROCK` |
-
-Anthropic and Gemini use their native protocols; the rest use OpenAI-compatible requests. Explicit `type`, `base_url`, `api_key` and `extra_headers` override preset defaults. Only point `base_url` at a trusted destination: preset credentials go there. Extra headers accept secret references and preset templates, not overrides of credentials, Host or hop-by-hop headers. Cloudflare sends `cf-aig-gateway-id` when configured; `@cf/` models require it. Bedrock short-term API keys last **at most 12 hours**. Rotate the secret and reload, or use SigV4. `doctor` probes static-key model lists, treats 404/405/501 as unsupported and skips dynamic credentials.
-
-## Enterprise auth and automatic routing
-
-[Enterprise configuration](examples/enterprise-auth.yaml) separates inbound Okta and Google Workspace identities from upstream credentials. [Automatic routing](examples/auto-routing.yaml) ranks permitted catalog models by task, capabilities, cost, latency, health and budget. Existing static aliases keep their priority and weight behavior. Use `model: auto` or `auto:cheap`, `auto:fast`, `auto:best`, `auto:local` in an enabled deployment.
-
-```sh
-printf '%s\n' '{"messages":[{"role":"user","content":"Review src/main.go"}]}' | \
-  ./gateway route explain --config "$CFG" --model auto:cheap --request - --subject developer
-```
-
-This reads local policy, budget and audit state, without sending the prompt to a provider. It requires `ai_gateway.auto.enabled: true` and resolved config secrets. See [the routing guide](TECHNICAL.md#automatic-model-selection) for scoring, strategies and diagnostics.
+Render opens a review for a paid service and persistent disk. The starter has no paid providers or approved tools. [Verify the running gateway](DEPLOY.md#verify-the-running-gateway) before connecting clients.
 
 ## Verify and operate
 
-Run **`make suite`** to vet the code, run all package tests with the race detector and test caching disabled, build the static binary, run the acceptance checks, then simulate 160 mixed requests with eight workers. No deployed gateway, Docker or provider credentials are needed. The race detector requires a working Go race toolchain, including a C compiler.
+- **For people:** set `telemetry.dashboard: true` in your configuration, reload and open `http://127.0.0.1:8081/admin/analytics/` with an admin token. [Explore the dashboard](TECHNICAL.md#analytics-and-http-delivery).
+- **For agents:** use `analytics_query` to spot a problem and `audit_query` to investigate the trace. Keep [Admin MCP](AGENTS.md) credentials separate from ordinary data clients.
+- **For contributors:** run `make suite` for vet, race tests, acceptance checks and [simulated traffic](TECHNICAL.md#test-the-product-and-simulate-traffic). Use a [dedicated fixture](TECHNICAL.md#operate-and-troubleshoot) for live acceptance, never a production health probe.
 
-For traffic alone, run `make traffic REQUESTS=320 CONCURRENCY=8 RPS=40` or use the built binary:
-
-```sh
-./gateway simulate --requests 320 --concurrency 8 --rps 40 > traffic.json
-jq '{passed, completed, failed, requests_per_second, latency_ms}' traffic.json
-```
-
-The simulator uses **only a disposable loopback gateway**. It checks response content and expected denials, not just HTTP success. See [traffic scenarios and report fields](TECHNICAL.md#test-the-product-and-simulate-traffic). Results measure the local fixture, not production capacity.
-
-`make test` runs the race suite; `make schema`, `make lint`, `make docker`, and `make verify` regenerate contracts, vet, package, and run acceptance. See [tasks.md](tasks.md), [Admin OpenAPI](api/openapi.yaml), [operator workflow](AGENTS.md) and [endpoint index](llms.txt).
-
-For live verification use a **dedicated acceptance deployment** matching [the fixture contract](internal/verify/runner.go) and [configuration](internal/verify/fixture.go). Set distinct `GATEWAY_ADMIN_TOKEN`, `GATEWAY_TEST_TOKEN`, `GATEWAY_OTHER_TOKEN` and `GATEWAY_BUDGET_TOKEN` in the environment, then run `gateway verify --target https://fixture.example.org --admin-url https://admin.fixture.example.org --output json`. Live verification makes upstream calls, temporarily approves/restores `verify_pending`, and issues and revokes short-lived recovery tokens. Do not run alongside catalog writers. Inspect `passed` and each item in `checks`; exit 1 indicates failure.
-
-Licensed under [Apache-2.0](LICENSE).
+[Configuration schema](schemas/gateway.schema.json) · [Admin OpenAPI](api/openapi.yaml) · [Agent reference](llms.txt) · [Apache 2.0 license](LICENSE)

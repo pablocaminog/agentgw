@@ -17,6 +17,30 @@ import (
 )
 
 type Event struct {
+	Issuer                 string          `json:"issuer,omitempty"`
+	ApprovalID             string          `json:"approval_id,omitempty"`
+	ApprovalMode           string          `json:"approval_mode,omitempty"`
+	ApprovalState          string          `json:"approval_state,omitempty"`
+	Operation              string          `json:"operation,omitempty"`
+	Gateway                string          `json:"gateway,omitempty"`
+	Portal                 string          `json:"portal,omitempty"`
+	Tool                   string          `json:"tool,omitempty"`
+	Transport              string          `json:"transport,omitempty"`
+	PolicyID               string          `json:"policy_id,omitempty"`
+	ErrorCode              string          `json:"error_code,omitempty"`
+	Outcome                string          `json:"outcome,omitempty"`
+	RouteReason            string          `json:"route_reason,omitempty"`
+	TokenID                string          `json:"token_id,omitempty"`
+	App                    string          `json:"app,omitempty"`
+	Stream                 bool            `json:"stream,omitempty"`
+	CodeMode               bool            `json:"code_mode,omitempty"`
+	Nested                 bool            `json:"nested,omitempty"`
+	Attempts               int             `json:"attempts,omitempty"`
+	UpstreamStatus         int             `json:"upstream_status,omitempty"`
+	RPCCode                int             `json:"rpc_code,omitempty"`
+	CachedTokens           int             `json:"cached_tokens,omitempty"`
+	ReasoningTokens        int             `json:"reasoning_tokens,omitempty"`
+	UsageSource            string          `json:"usage_source,omitempty"`
 	ID                     int64           `json:"id,omitempty"`
 	Time                   time.Time       `json:"time"`
 	Plane                  string          `json:"plane"`
@@ -191,11 +215,28 @@ func (r *Recorder) prepare(ctx context.Context, e *Event) {
 		e.AuthMethod = id.AuthMethod
 	}
 	if info, ok := ctx.Value(requestKey{}).(*requestInfo); ok {
+		if !e.Nested {
+			info.recorded.Store(true)
+		}
+		e.App = info.app
 		if e.TraceID == "" {
 			e.TraceID = info.trace
 		}
 		if e.RequestID == "" {
 			e.RequestID = info.request
+		}
+	}
+	if id.TokenID != "" {
+		e.TokenID = id.TokenID
+	}
+	if id.Issuer != "" {
+		e.Issuer = id.Issuer
+	}
+	e.Issuer = scrubText(e.Issuer)
+	e.Outcome = outcome(*e)
+	for _, value := range []*string{&e.TokenID, &e.App, &e.Gateway, &e.Portal, &e.Tool, &e.Operation, &e.Transport, &e.PolicyID, &e.ErrorCode, &e.RouteReason, &e.UsageSource, &e.AuthMethod, &e.UpstreamAuthMode} {
+		if *value != "" {
+			*value = scrubText(*value)
 		}
 	}
 	e.TraceID = correlationID(e.TraceID)
@@ -254,6 +295,7 @@ func (r *Recorder) Record(ctx context.Context, e Event) {
 		select {
 		case x.queue <- e.forMode(x.cfg.PayloadStorage):
 		default:
+			x.dropped.Add(1)
 			slog.WarnContext(ctx, "audit export queue full", "sink", x.cfg.Type, "trace_id", e.TraceID)
 		}
 	}

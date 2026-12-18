@@ -12,14 +12,19 @@ import (
 )
 
 type Engine struct {
-	db  *sql.DB
-	now func() time.Time
-	ai  []config.AIPolicy
-	mcp []mcpRule
+	db      *sql.DB
+	now     func() time.Time
+	ai      []config.AIPolicy
+	mcp     []mcpRule
+	portals map[string]config.Portal
+	servers map[string]config.MCPServer
 }
 
 func New(db *sql.DB, c config.Config) (*Engine, error) {
-	e := &Engine{db: db, now: time.Now, ai: c.AIGateway.Policies}
+	e := &Engine{
+		db: db, now: time.Now, ai: c.AIGateway.Policies,
+		portals: c.MCPPortal.Portals, servers: c.MCPPortal.Servers,
+	}
 	for i, p := range c.MCPPortal.Policies {
 		program, err := compileExpression(p.Expression)
 		if err != nil {

@@ -109,6 +109,7 @@ type DLPConfig struct {
 }
 
 type TelemetryConfig struct {
+	Dashboard      bool   `yaml:"dashboard,omitempty" json:"dashboard,omitempty"`
 	Format         string `yaml:"format,omitempty" json:"format,omitempty"`
 	PayloadStorage string `yaml:"payload_storage,omitempty" json:"payload_storage,omitempty" jsonschema:"enum=none,enum=metadata_only,enum=full"`
 	RetentionDays  int    `yaml:"retention_days,omitempty" json:"retention_days,omitempty"`
@@ -116,7 +117,9 @@ type TelemetryConfig struct {
 }
 
 type Sink struct {
-	Type           string            `yaml:"type" json:"type" jsonschema:"enum=stdout,enum=jsonl_file,enum=http_batch,enum=otlp_http"`
+	Retries        int               `yaml:"retries,omitempty" json:"retries,omitempty"`
+	FlushInterval  time.Duration     `yaml:"flush_interval,omitempty" json:"flush_interval,omitempty"`
+	Type           string            `yaml:"type" json:"type" jsonschema:"enum=stdout,enum=jsonl_file,enum=http,enum=http_batch,enum=otlp_http"`
 	URL            string            `yaml:"url,omitempty" json:"url,omitempty"`
 	Path           string            `yaml:"path,omitempty" json:"path,omitempty"`
 	PayloadStorage string            `yaml:"payload_storage,omitempty" json:"payload_storage,omitempty" jsonschema:"enum=none,enum=metadata_only,enum=full"`
@@ -182,6 +185,7 @@ type AIPolicy struct {
 }
 
 type MCPPortalConfig struct {
+	Approvals    ApprovalConfig       `yaml:"approvals,omitempty" json:"approvals,omitempty"`
 	Portals      map[string]Portal    `yaml:"portals,omitempty" json:"portals,omitempty"`
 	Servers      map[string]MCPServer `yaml:"servers,omitempty" json:"servers,omitempty"`
 	Policies     []MCPPolicy          `yaml:"policies,omitempty" json:"policies,omitempty"`
@@ -189,6 +193,7 @@ type MCPPortalConfig struct {
 }
 
 type Portal struct {
+	Identity IdentityRule  `yaml:"identity,omitempty" json:"identity,omitempty"`
 	Servers  []string      `yaml:"servers" json:"servers"`
 	CodeMode string        `yaml:"code_mode,omitempty" json:"code_mode,omitempty" jsonschema:"enum=disabled,enum=offer,enum=default,enum=required"`
 	Timeout  time.Duration `yaml:"timeout,omitempty" json:"timeout,omitempty"`
@@ -196,6 +201,8 @@ type Portal struct {
 }
 
 type MCPServer struct {
+	Identity         IdentityRule    `yaml:"identity,omitempty" json:"identity,omitempty"`
+	Approval         Approval        `yaml:"approval,omitempty" json:"approval,omitempty"`
 	Transport        string          `yaml:"transport" json:"transport" jsonschema:"enum=stdio,enum=streamable_http,enum=sse"`
 	URL              string          `yaml:"url,omitempty" json:"url,omitempty"`
 	Command          string          `yaml:"command,omitempty" json:"command,omitempty"`
@@ -222,6 +229,8 @@ type UpstreamOAuth struct {
 }
 
 type Tool struct {
+	Identity IdentityRule  `yaml:"identity,omitempty" json:"identity,omitempty"`
+	Approval Approval      `yaml:"approval,omitempty" json:"approval,omitempty"`
 	Alias    string        `yaml:"alias,omitempty" json:"alias,omitempty"`
 	Status   string        `yaml:"status,omitempty" json:"status,omitempty" jsonschema:"enum=disabled,enum=approved,enum=blocked"`
 	ReadOnly bool          `yaml:"read_only,omitempty" json:"read_only,omitempty"`

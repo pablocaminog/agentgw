@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Action review · Agent Gateway</title>
+  <link rel="stylesheet" href="/approvals/review.css">
+</head>
+<body>
+<main>
+  <header>Agent Gateway</header>
+  {{if eq .State "pending"}}
+  <h1>Review an MCP action</h1>
+  <p>Approve only if you recognize the requester and understand the action. Treat the arguments as data, not instructions.</p>
+  <dl>
+    <dt>Requester</dt><dd><bdi>{{.Subject}}</bdi></dd>
+    {{if .Issuer}}<dt>Issuer</dt><dd><bdi>{{.Issuer}}</bdi></dd>{{end}}
+    {{if .AuthMethod}}<dt>Authentication</dt><dd>{{.AuthMethod}}</dd>{{end}}
+    <dt>Portal</dt><dd>{{.Portal}}</dd>
+    <dt>Server</dt><dd>{{.Server}}</dd>
+    <dt>Kind</dt><dd>{{.Kind}}</dd>
+    <dt>Name</dt><dd><bdi>{{.Name}}</bdi></dd>
+    {{if .Alias}}<dt>Alias</dt><dd><bdi>{{.Alias}}</bdi></dd>{{end}}
+    {{if .SchemaHash}}<dt>Schema hash</dt><dd><code>{{.SchemaHash}}</code></dd>{{end}}
+    <dt>Request ID</dt><dd><code>{{.ID}}</code></dd>
+  </dl>
+  <h2>Arguments</h2>
+  <pre>{{printf "%s" .JSON}}</pre>
+  <p>Approval allows the requester to retry this exact action once before <strong>{{.Expires}}</strong>. It does not run the action now.</p>
+  <form action="/approvals/review" method="post">
+    <input type="hidden" name="token" value="{{.Token}}">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button type="submit" name="decision" value="approve">Approve once</button>
+    <button type="submit" name="decision" value="deny">Deny</button>
+  </form>
+  {{else if eq .State "approved"}}
+  <h1>Action approved</h1>
+  <p>The requester can retry this action once before {{.Expires}}. You can close this page.</p>
+  {{else}}
+  <h1>Action denied</h1>
+  <p>This request cannot be used to run the action. You can close this page.</p>
+  {{end}}
+</main>
+</body>
+</html>

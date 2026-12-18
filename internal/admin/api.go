@@ -66,6 +66,7 @@ func New(s *auth.Service, m *mcpportal.Server, p *policy.Engine, a *telemetry.Re
 		respond(w, http.StatusOK, success(), h.auth.Doctor(r.Context()))
 	})
 	h.mux.HandleFunc("GET /admin/v1/metrics", h.metrics)
+	h.mux.HandleFunc("POST /admin/v1/analytics", post(http.StatusOK, h.analyze))
 	h.mux.HandleFunc("POST /admin/mcp", h.mcpHTTP)
 	return h
 }
@@ -81,6 +82,7 @@ func success() map[string]bool { return map[string]bool{"ok": true} }
 
 // Never forward database, upstream, or callback error strings to clients.
 func respond(w http.ResponseWriter, status int, value any, err error) {
+	w.Header().Set("Cache-Control", "no-store")
 	if err != nil {
 		status = http.StatusServiceUnavailable
 		message := "operation failed"
@@ -237,18 +239,25 @@ func (s *Server) query(ctx context.Context, f auditFilter) (any, error) {
 	if f.Limit < 0 || f.Limit > 1000 || f.AfterID < 0 || (f.Status != 0 && (f.Status < 100 || f.Status > 599)) {
 		return nil, errInput
 	}
-	events, err := s.audit.Query(ctx, telemetry.Filter{Plane: f.Plane, Identity: f.Identity, TraceID: f.TraceID, Status: f.Status, Limit: f.Limit, Since: f.Since, AfterID: f.AfterID})
+	events, err := s.audit.Query(ctx, telemetry.Filter{Plane: f.Plane, Identity: f.Identity, TraceID: f.TraceID, Status: f.Status, Limit: f.Limit, Since: f.Since, AfterID: f.AfterID, WithoutPayload: true})
 	if events == nil {
 		events = []telemetry.Event{}
-	}
-	// The operations surface returns metadata even when full payload storage is enabled.
-	for i := range events {
-		events[i].Payload = nil
 	}
 	return events, err
 }
 
+func (s *Server) analyze(ctx context.Context, q telemetry.AnalyticsQuery) (any, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	report, err := s.audit.Analyze(ctx, q)
+	if errors.Is(err, telemetry.ErrAnalyticsInput) {
+		return nil, errInput
+	}
+	return report, err
+}
+
 type simulation struct {
+	Issuer     string         `json:"issuer"`
 	Plane      string         `json:"plane"`
 	Subject    string         `json:"subject"`
 	Email      string         `json:"email"`
@@ -275,7 +284,7 @@ func (s *Server) simulate(_ context.Context, q simulation) (any, error) {
 	if q.Subject == "" {
 		return nil, errInput
 	}
-	id := auth.VerifiedIdentity{Subject: q.Subject, Email: q.Email, Groups: q.Groups, TokenID: q.TokenID, Scopes: q.Scopes, ClientIP: q.ClientIP, AuthMethod: q.AuthMethod}
+	id := auth.VerifiedIdentity{Issuer: q.Issuer, Subject: q.Subject, Email: q.Email, Groups: q.Groups, TokenID: q.TokenID, Scopes: q.Scopes, ClientIP: q.ClientIP, AuthMethod: q.AuthMethod}
 	switch q.Plane {
 	case "ai":
 		if q.Provider == "" || q.Model == "" {
@@ -284,7 +293,7 @@ func (s *Server) simulate(_ context.Context, q simulation) (any, error) {
 		p, ok := s.policy.AI(id, q.Provider, q.Model, q.Alias)
 		return decision{Allowed: ok, PolicyID: p.ID}, nil
 	case "mcp":
-		if q.Portal == "" || (q.Server == "") != (q.Tool == "") {
+		if q.Portal == "" || q.Server == "" && q.Tool != "" {
 			return nil, errInput
 		}
 		// A tool simulation is a call, not discovery: always enforce CEL checks.

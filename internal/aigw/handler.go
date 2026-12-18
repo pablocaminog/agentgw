@@ -85,12 +85,23 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		x.e.DurationMs = time.Since(x.start).Milliseconds()
 		h.audit.Record(context.WithoutCancel(r.Context()), x.e)
 	}()
+	q, ok := endpoint(r.URL.Path)
+	if ok {
+		// Use the parsed client API, not a URL or the translated provider API.
+		x.e.Operation = strings.TrimPrefix(string(q.api), "/v1/")
+		if q.models {
+			x.e.Operation = "models"
+		}
+		if validModel(q.gateway) {
+			x.e.Gateway = q.gateway
+		}
+		x.e.Stream = q.stream
+	}
 	id := auth.Identity(r.Context())
 	if id.Subject == "" {
 		x.fail(401, "authentication_required")
 		return
 	}
-	q, ok := endpoint(r.URL.Path)
 	if !ok {
 		x.fail(404, "unknown_endpoint")
 		return
@@ -128,6 +139,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	x.q = q
+	x.e.Stream = q.stream
 	x.e.RequestedTarget = q.model
 	if q.api == providers.Model {
 		x.e.RequestedTarget = "models/" + q.model
@@ -140,6 +152,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if len(targets) == 0 {
 			x.fail(403, "model_access_denied")
 			return
+		}
+		x.e.PolicyID = targets[0].policy.ID
+		x.e.RouteReason = "direct"
+		if _, alias := h.ai.Routes[q.model]; alias {
+			x.e.RouteReason = "alias"
 		}
 	}
 	if q.body != nil {
@@ -159,10 +176,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		route, targets, x.decision = x.autoRoute(id, limit, false)
 		d := x.decision
 		x.e.AutoTier, x.e.AutoProfile, x.e.AutoCandidates = d.Tier, d.Profile, d.Candidates
+		x.e.RouteReason = d.Reason
 		if d.Status != 0 {
 			x.fail(d.Status, d.Code)
 			return
 		}
+		x.e.PolicyID = targets[0].policy.ID
 	}
 	var reserve *policy.Reservation
 	ctx := r.Context()
@@ -212,6 +231,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					}
 					x.recordTarget(t, p, id)
 					x.e.CacheStatus = "HIT"
+					x.e.UsageSource = "cache"
 					x.json(200, encode(cached))
 					return
 				}
@@ -295,11 +315,18 @@ func (x *inference) attempt(p config.Provider, api providers.API, model, key str
 		if err != nil {
 			return nil, err
 		}
+		client := x.client
+		if credentials := x.upstreams[x.e.ActualProviderOrServer]; credentials != nil {
+			client, err = credentials.Prepare(client, req, data, key)
+		}
 		var resp *http.Response
-		if client := x.upstreams[x.e.ActualProviderOrServer]; client != nil {
-			resp, err = client.Do(x.client, req, data, key)
-		} else {
-			resp, err = x.client.Do(req)
+		if err == nil {
+			x.e.Attempts++
+			x.e.UpstreamStatus = 0
+			resp, err = client.Do(req)
+			if resp != nil {
+				x.e.UpstreamStatus = resp.StatusCode
+			}
 		}
 		if attempt >= retries || err == nil && !retryable(resp.StatusCode) {
 			return resp, err
@@ -356,14 +383,13 @@ func (x *inference) models(id auth.VerifiedIdentity) {
 	}
 }
 func (x *inference) nativeModels(id auth.VerifiedIdentity, name string) bool {
-	_, allowed := x.policy.AI(id, name, "", "")
+	rule, allowed := x.policy.AI(id, name, "", "")
 	for _, p := range x.ai.Policies {
 		if allowed {
 			break
 		}
 		for _, model := range p.Models {
-			if _, ok := x.policy.AI(id, name, model, ""); ok {
-				allowed = true
+			if rule, allowed = x.policy.AI(id, name, model, ""); allowed {
 				break
 			}
 		}
@@ -371,6 +397,8 @@ func (x *inference) nativeModels(id auth.VerifiedIdentity, name string) bool {
 	if !allowed {
 		return false
 	}
+	x.e.PolicyID = rule.ID
+	x.e.RouteReason = "direct"
 	p := x.ai.Providers[name]
 	key, err := x.credential(x.r.Context(), x.r, name, p)
 	if err != nil {
@@ -484,6 +512,7 @@ func (x *inference) json(status int, b []byte) {
 	_, _ = x.w.Write(b)
 }
 func (x *inference) fail(status int, code string) {
+	x.e.ErrorCode = code
 	err := map[string]any{"message": code, "type": code, "code": code}
 	body := map[string]any{"error": err}
 	if code == "upstream_authorization_required" {

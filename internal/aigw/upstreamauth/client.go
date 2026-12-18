@@ -68,7 +68,9 @@ func (c *Client) CloseIdleConnections() {
 	}
 }
 
-func (c *Client) Do(base *http.Client, req *http.Request, data []byte, assertion string) (*http.Response, error) {
+// Prepare applies credentials and returns the client for the model request.
+// Token exchanges and signing failures are not model request attempts.
+func (c *Client) Prepare(base *http.Client, req *http.Request, data []byte, assertion string) (*http.Client, error) {
 	var err error
 	switch {
 	case c.aws != nil:
@@ -80,14 +82,14 @@ func (c *Client) Do(base *http.Client, req *http.Request, data []byte, assertion
 	case c.transport != nil:
 		client := *base
 		client.Transport = c.transport
-		return client.Do(req)
+		return &client, nil
 	case c.cfg.Mode == "oauth_passthrough" || c.cfg.Mode == "per_user_oauth":
 		req.Header.Set("Authorization", "Bearer "+assertion)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return base.Do(req)
+	return base, nil
 }
 
 var errCredential = errors.New("missing or invalid upstream credential")

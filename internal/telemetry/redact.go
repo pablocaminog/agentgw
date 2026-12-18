@@ -28,7 +28,7 @@ func sensitive(key string) bool {
 
 var (
 	inlineSecret = regexp.MustCompile(`(?i)(\b(?:[a-z0-9_.-]*(?:authorization|api[_-]?key|password|secret|token|credential)|key|cf-access-jwt-assertion|(?:set-)?cookie)["']?\s*[:=]\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*'|(?:bearer\s+|basic\s+)?[^\s,;&]+)`)
-	credential   = regexp.MustCompile(`(?i)(?:\b(?:bearer|basic)\s+[a-z0-9._~+/=-]+|sk-[a-z0-9_-]{12,}|(?:gh[pousr]_|github_pat_)[a-z0-9_]{12,}|(?:akia|asia)[a-z0-9]{16}|eyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+)`)
+	credential   = regexp.MustCompile(`(?i)(?:\b(?:bearer|basic)\s+[a-z0-9._~+/=-]+|sk-[a-z0-9_-]{12,}|(?:gh[pousr]_|github_pat_|\b(?:at|rt|gw)_)[a-z0-9_+/=-]{12,}|(?:akia|asia)[a-z0-9]{16}|eyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+)`)
 )
 
 func scrubText(v string) string {

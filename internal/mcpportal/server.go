@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pablocaminog/agentgw/internal/approval"
 	"github.com/pablocaminog/agentgw/internal/auth"
 	"github.com/pablocaminog/agentgw/internal/cache"
 	"github.com/pablocaminog/agentgw/internal/config"
@@ -36,6 +37,7 @@ type upstream struct {
 }
 
 type Server struct {
+	approvals *approval.Manager
 	db        *sql.DB
 	cfg       config.MCPPortalConfig
 	origin    string
@@ -52,6 +54,12 @@ type Server struct {
 
 func New(db *sql.DB, c config.Config, svc *auth.Service, p *policy.Engine, d *dlp.Scanner, a *telemetry.Recorder, store *cache.Cache) (*Server, error) {
 	s := &Server{db: db, cfg: c.MCPPortal, origin: strings.TrimRight(c.Server.Origin, "/"), auth: svc, policy: p, dlp: d, audit: a, cache: store, upstreams: make(map[string]*upstream), sessions: make(map[string]*session)}
+	if err := s.cfg.ValidateApprovals(s.origin); err != nil {
+		return nil, err
+	}
+	if s.cfg.Approvals.SMTP.Addr != "" {
+		s.approvals = approval.New(s.origin, s.cfg.Approvals, approval.NewSMTP(s.cfg.Approvals.SMTP), a)
+	}
 	for key, cfg := range s.cfg.Servers {
 		t, err := newTransport(cfg)
 		if err != nil {
@@ -72,6 +80,12 @@ func New(db *sql.DB, c config.Config, svc *auth.Service, p *policy.Engine, d *dl
 		}
 	}
 	return s, nil
+}
+
+func (s *Server) RegisterApprovals(mux *http.ServeMux) {
+	if s.approvals != nil {
+		s.approvals.Register(mux)
+	}
 }
 
 func (s *Server) Close() error {
@@ -170,25 +184,33 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request body", http.StatusRequestEntityTooLarge)
 		return
 	}
+	start := time.Now()
 	var req request
 	reply := response{JSONRPC: "2.0"}
+	event := telemetry.Event{Plane: "mcp_portal", Portal: portal, CodeMode: codeEnabled(pc.CodeMode, mode), CacheStatus: "BYPASS", Status: http.StatusOK}
+	defer func() { s.record(ctx, &event, start, reply.Error) }()
 	if err := json.Unmarshal(data, &req); err != nil || req.JSONRPC != "2.0" || req.Method == "" || !validID(req.ID) {
 		reply.Error = &rpcError{Code: -32600, Message: "invalid request"}
 		if !json.Valid(data) {
 			reply.Error = &rpcError{Code: -32700, Message: "parse error"}
 		}
-	} else if req.ID == nil {
-		w.WriteHeader(http.StatusAccepted)
-		return
+		event.Operation = "invalid"
 	} else {
+		event.Operation = rpcOperation(req.Method)
+		if req.ID == nil {
+			event.Status = http.StatusAccepted
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 		reply.ID = req.ID
 		if req.Method == "initialize" && sess != nil && !sess.legacy {
 			reply.Error = invalidParams
 		} else {
-			reply.Result, reply.Error = s.dispatch(ctx, portal, codeEnabled(pc.CodeMode, mode), req)
+			reply.Result, reply.Error = s.dispatch(ctx, &event, req)
 			if req.Method == "initialize" && sess == nil && reply.Error == nil {
 				sess = s.createSession(portal, id, false, mode)
 				if sess == nil {
+					event.Status, event.ErrorCode = http.StatusServiceUnavailable, "session_limit"
 					http.Error(w, "session limit", http.StatusServiceUnavailable)
 					return
 				}
@@ -200,15 +222,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		msg, _ := json.Marshal(reply)
 		select {
 		case sess.events <- msg:
+			event.Status = http.StatusAccepted
 			w.WriteHeader(http.StatusAccepted)
 		case <-sess.done:
+			event.Status, event.ErrorCode = http.StatusNotFound, "session_closed"
 			http.NotFound(w, r)
 		case <-ctx.Done():
+			event.Status, event.ErrorCode = 499, "canceled"
 		}
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(reply)
+	if err := json.NewEncoder(w).Encode(reply); err != nil {
+		event.Status, event.ErrorCode = http.StatusInternalServerError, "response_failed"
+	}
 }
 
 func validID(id json.RawMessage) bool {
@@ -219,7 +246,19 @@ func methodNotAllowed(w http.ResponseWriter, allow string) {
 	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 }
 
-func (s *Server) dispatch(ctx context.Context, portal string, code bool, r request) (json.RawMessage, *rpcError) {
+// Unknown method strings are arbitrary client data, not audit dimensions.
+func rpcOperation(method string) string {
+	switch method {
+	case "initialize", "ping", "notifications/initialized", "notifications/cancelled",
+		"tools/list", "prompts/list", "resources/list", "tools/call", "prompts/get", "resources/read":
+		return method
+	default:
+		return "unknown"
+	}
+}
+
+func (s *Server) dispatch(ctx context.Context, event *telemetry.Event, r request) (json.RawMessage, *rpcError) {
+	portal := event.Portal
 	switch r.Method {
 	case "initialize":
 		var init struct {
@@ -240,10 +279,10 @@ func (s *Server) dispatch(ctx context.Context, portal string, code bool, r reque
 		return json.RawMessage(`{}`), nil
 	case "tools/list", "prompts/list", "resources/list":
 		kind, _, _ := strings.Cut(r.Method, "/")
-		if err := s.bootstrap(ctx, portal); err != nil {
+		if err := s.bootstrap(ctx, event); err != nil {
 			return nil, err
 		}
-		if code && kind == "tools" {
+		if event.CodeMode && kind == "tools" {
 			return codeTools, nil
 		}
 		entries, err := s.allowed(ctx, portal, kind, "")
@@ -283,10 +322,10 @@ func (s *Server) dispatch(ctx context.Context, portal string, code bool, r reque
 		if params.Arguments == nil {
 			params.Arguments = map[string]any{}
 		}
-		if kind == "tools" && code {
-			return s.code(ctx, portal, params.Name, params.Arguments)
+		if kind == "tools" && event.CodeMode {
+			return s.code(ctx, event, params.Name, params.Arguments)
 		}
-		return s.invoke(ctx, portal, kind, params.Name, params.Arguments)
+		return s.invoke(ctx, event, kind, params.Name, params.Arguments)
 	default:
 		return nil, &rpcError{Code: -32601, Message: "method not found"}
 	}

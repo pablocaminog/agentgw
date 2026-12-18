@@ -10,10 +10,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/pablocaminog/agentgw/internal/config"
+	"github.com/pablocaminog/agentgw/internal/storage/sqlite"
 )
 
 func TestJSONLExporter(t *testing.T) {
@@ -122,6 +124,166 @@ func TestHTTPBatchExporter(t *testing.T) {
 	}
 	if !slices.Equal(sizes, []int{2, 1}) || !slices.Equal(traces, []string{"one", "two", "three"}) {
 		t.Fatalf("batches %v: %v", sizes, traces)
+	}
+}
+
+func TestHTTPDelivery(t *testing.T) {
+	t.Run("retry single object", func(t *testing.T) {
+		type post struct {
+			key  string
+			body []byte
+		}
+		var calls atomic.Int32
+		posts := make(chan post, 6)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.Method != http.MethodPost || req.Header.Get("Content-Type") != "application/json" || req.Header.Get("X-Collector") != "private-header" {
+				t.Error("wrong method or headers")
+			}
+			body, err := io.ReadAll(req.Body)
+			if err != nil {
+				t.Error(err)
+			}
+			posts <- post{req.Header.Get("Idempotency-Key"), body}
+			w.Header().Set("Retry-After", "0")
+			switch calls.Add(1) {
+			case 1:
+				w.WriteHeader(http.StatusTooManyRequests)
+			case 2:
+				w.WriteHeader(http.StatusServiceUnavailable)
+			default:
+				w.WriteHeader(http.StatusNoContent)
+			}
+		}))
+		defer server.Close()
+		r := recorder(t, config.TelemetryConfig{Sinks: []config.Sink{{
+			Type: "http", URL: server.URL + "/private-endpoint", Headers: map[string]string{"X-Collector": "private-header"},
+			Retries: 2, PayloadStorage: "full",
+		}}})
+		for _, trace := range []string{"first", "second"} {
+			r.Record(t.Context(), Event{TraceID: trace, Payload: json.RawMessage(`{"message":"visible","token":"private-token"}`)})
+		}
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if len(posts) != 4 {
+			t.Fatalf("expected three attempts and one separate event, got %d requests", len(posts))
+		}
+		first := <-posts
+		for range 2 {
+			if retry := <-posts; retry.key != first.key || !bytes.Equal(retry.body, first.body) {
+				t.Error("retry changed idempotency key or body")
+			}
+		}
+		second := <-posts
+		if first.key == "" || second.key == "" || second.key == first.key {
+			t.Error("distinct events require distinct keys")
+		}
+		for trace, p := range map[string]post{"first": first, "second": second} {
+			var event Event
+			if err := json.Unmarshal(p.body, &event); err != nil || event.TraceID != trace || !bytes.Contains(event.Payload, []byte("visible")) || bytes.Contains(p.body, []byte("private-")) {
+				t.Errorf("invalid or unredacted %s event", trace)
+			}
+		}
+		d := r.Deliveries()[0]
+		if d.Index != 1 || d.Type != "http" || d.Delivered != 2 || d.Failed != 0 || d.Retries != 2 || d.LastStatus != 204 || d.LastSuccess == nil || d.LastFailure != nil {
+			t.Fatalf("unexpected delivery totals: %+v", d)
+		}
+		if data, err := json.Marshal(d); err != nil || bytes.Contains(data, []byte("private-")) || bytes.Contains(data, []byte(server.URL)) {
+			t.Error("delivery status must not expose destinations or credentials")
+		}
+	})
+
+	db, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, tc := range []struct {
+		name, kind                string
+		status, retries, attempts int
+	}{
+		{"permanent", "http_batch", 403, 2, 1},
+		{"redirect", "http_batch", 307, 2, 1},
+		{"disabled", "otlp_http", 503, 0, 1},
+		{"exhausted", "otlp_http", 429, 2, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				calls.Add(1)
+				if req.URL.Path == "/other" {
+					t.Error("collector redirect followed")
+					return
+				}
+				w.Header().Set("Retry-After", "0")
+				w.Header().Set("Location", "/other")
+				http.Error(w, "private-response", tc.status)
+			}))
+			defer server.Close()
+			r, err := New(db, config.TelemetryConfig{Sinks: []config.Sink{{Type: tc.kind, URL: server.URL + "?key=private-url", Retries: tc.retries}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				r.Record(t.Context(), Event{Plane: "ai_gateway"})
+			}
+			if err := r.Close(); err == nil || strings.Contains(err.Error(), "private-") {
+				t.Error("expected a sanitized delivery error")
+			}
+			d := r.Deliveries()[0]
+			if int(calls.Load()) != tc.attempts || d.Retries != int64(tc.attempts-1) || d.Failed != 2 || d.Delivered != 0 || d.LastFailure == nil || d.LastSuccess != nil || d.LastStatus != tc.status {
+				t.Fatalf("unexpected delivery totals: %+v, calls: %d", d, calls.Load())
+			}
+		})
+	}
+
+	t.Run("queue overflow and canceled drain", func(t *testing.T) {
+		started := make(chan struct{}, 1)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			_, _ = io.Copy(io.Discard, req.Body)
+			started <- struct{}{}
+			<-req.Context().Done()
+		}))
+		defer server.Close()
+		r, err := New(db, config.TelemetryConfig{Sinks: []config.Sink{{Type: "http_batch", URL: server.URL, FlushInterval: time.Millisecond, Retries: 2}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		r.Record(t.Context(), Event{TraceID: "inflight"})
+		select {
+		case <-started:
+		case <-time.After(500 * time.Millisecond):
+			t.Fatal("configured interval did not flush a partial batch")
+		}
+		queue := r.sinks[0].queue
+		for range cap(queue) {
+			queue <- Event{TraceID: "queued"}
+		}
+		r.Record(t.Context(), Event{TraceID: "overflow"})
+		if d := r.Deliveries()[0]; d.Queued != cap(queue) || d.Dropped != 1 {
+			t.Errorf("wrong queue pressure: %+v", d)
+		}
+		if local, err := r.Query(t.Context(), Filter{TraceID: "overflow"}); err != nil || len(local) != 1 {
+			t.Error("overflow lost the local audit event")
+		}
+		r.stop() // Trigger the same cancellation as the shutdown deadline.
+		if err := r.Close(); err == nil {
+			t.Error("canceled drain succeeded")
+		}
+		if d := r.Deliveries()[0]; d.Queued != 0 || d.Dropped != 1 || d.Failed != int64(cap(queue)+1) || d.Delivered != 0 || d.Retries != 0 {
+			t.Errorf("unaccounted shutdown events: %+v", d)
+		}
+	})
+}
+
+func TestHTTPDeliveryBackoff(t *testing.T) {
+	if retryDelay(0, "invalid") <= 0 || retryDelay(1, "") <= retryDelay(0, "") || retryDelay(1, "1") != time.Second {
+		t.Fatal("expected increasing fallback and Retry-After support")
+	}
+	future := time.Now().UTC().Add(time.Hour).Format(http.TimeFormat)
+	if retryDelay(0, future) != 2*time.Second || retryDelay(0, "18446744073709551615") != 2*time.Second {
+		t.Fatal("Retry-After must be capped before duration conversion")
 	}
 }
 
