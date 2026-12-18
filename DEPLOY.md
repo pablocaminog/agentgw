@@ -33,6 +33,8 @@ Leave it running. [Verify from a second terminal](#verify-the-running-gateway). 
 
 ## Docker Compose
 
+**No local Docker engine?** In a fork with GitHub Actions enabled, select **Actions → Deployment check → Run workflow** on the default branch. [The manual workflow](.github/workflows/deployment-check.yml) builds both Dockerfiles, runs isolated acceptance, checks fresh bootstrap and mock upstreams, restarts Compose, and recreates the hosted container with its original volume. It binds only to runner loopback. Cleanup removes only that run's test services and volumes. No deployment secrets or vendor accounts are needed. This verifies containers, not external HTTPS, cloud billing or provider dashboards.
+
 The [Compose stack](docker-compose.yml) builds the image locally, runs `bootstrap` once to initialize the named volume and starts `gateway` only after bootstrap succeeds. The standalone Dockerfile alone expects an existing `/data/gateway.yaml`. No published image or credentials are required. The Docker daemon must be running.
 
 ```sh
