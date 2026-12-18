@@ -1,6 +1,6 @@
 # Deploy Agent Gateway
 
-**[Copy a guided deployment prompt](docs/index.html)** or follow one path below. Open `docs/index.html` in a browser, not GitHub's source viewer. The page works offline. Paste the prompt into an agent in this trusted checkout on the target machine; the agent does not need your keys in chat.
+**[Copy a guided deployment prompt](https://pablocaminog.github.io/agentgw/)** or follow one path below. For offline use, open `docs/index.html` in a browser. Paste the prompt into an agent in this trusted checkout on the target machine; the agent does not need your keys in chat.
 
 | Method | Prerequisites | Configuration | Persistent data |
 |---|---|---|---|
@@ -9,6 +9,31 @@
 | [Linux systemd](#linux-systemd) | Linux with systemd, sudo, Go 1.27 and Make to build | `/etc/agentgw/gateway.yaml` | `/var/lib/agentgw/` |
 
 Run commands from the repository root. Use only one path per host unless you change ports and storage. These are **fresh installation** steps. If a configuration, service, volume, account or binary already exists, inspect it before proceeding. Never reinitialize an existing database with a different master key. Keep the admin listener on `127.0.0.1:8081`. Run one instance per SQLite database.
+
+## Download a release
+
+Choose your archive on [GitHub Releases](https://github.com/pablocaminog/agentgw/releases/latest). `darwin` means macOS; use `arm64` for Apple Silicon or ARM Linux and `amd64` for Intel/AMD 64-bit hosts. The first release is unsigned. Verify the archive against `SHA256SUMS` before extracting. For example, in an empty directory:
+
+```sh
+set -e
+version=0.0.1
+os=$(uname -s | tr '[:upper:]' '[:lower:]')
+case $(uname -m) in arm64|aarch64) arch=arm64 ;; x86_64) arch=amd64 ;; *) echo 'Unsupported architecture'; exit 1 ;; esac
+file="agentgw_${version}_${os}_${arch}.tar.gz"
+url="https://github.com/pablocaminog/agentgw/releases/download/v${version}"
+curl -fsSLO "$url/$file"
+curl -fsSLO "$url/SHA256SUMS"
+if command -v sha256sum >/dev/null; then
+  grep -F "  $file" SHA256SUMS | sha256sum -c -
+else
+  grep -F "  $file" SHA256SUMS | shasum -a 256 -c -
+fi
+tar -xzf "$file"
+./gateway --version
+./gateway verify --self-test --output json
+```
+
+Continue with `./gateway init --dir ./deployment` below. Download the source archive instead for Compose, systemd and the full examples.
 
 ## Native binary
 
@@ -45,7 +70,7 @@ docker compose ps -a
 docker compose logs --tail 50 bootstrap gateway
 ```
 
-Expect `bootstrap` to exit **0** and `gateway` to become healthy. Inside Docker leave `server.listen: :8080`; the host binds only `127.0.0.1:8080`. Do not publish 8081. The image is non-root and has no shell: run `/gateway` directly. If startup fails with permission errors, check that UID 65532 can write `/data` rather than running the container as root.
+Wait for `bootstrap` to exit **0** and `gateway` to become healthy. A published port can reset connections briefly during startup; check `/healthz` before sending requests. Inside Docker leave `server.listen: :8080`; the host binds only `127.0.0.1:8080`. Do not publish 8081. The image is non-root and has no shell: run `/gateway` directly. If startup fails with permission errors, check that UID 65532 can write `/data` rather than running the container as root.
 
 ```sh
 docker compose exec -T gateway /gateway validate --config /data/gateway.yaml

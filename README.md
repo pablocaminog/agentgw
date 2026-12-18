@@ -4,7 +4,9 @@
 
 Agent Gateway is a self-hosted AI gateway and [Model Context Protocol (MCP)](TECHNICAL.md#publish-an-mcp-portal) portal. Give each agent access to the models and tools it needs, set a spending limit, and put a human in charge of sensitive actions.
 
-[**Try it without API keys**](#try-it-without-api-keys) · [Deploy with your agent](#deploy-with-your-agent) · [Technical guide](TECHNICAL.md) · [Example policies](examples/governance.yaml)
+[**Download for macOS or Linux**](https://github.com/pablocaminog/agentgw/releases/latest) · [Try it without API keys](#try-it-without-api-keys) · [Deployment assistant](https://pablocaminog.github.io/agentgw/) · [Technical guide](TECHNICAL.md)
+
+[![GitHub release](https://img.shields.io/github/v/release/pablocaminog/agentgw)](https://github.com/pablocaminog/agentgw/releases/latest) [![Deployment check](https://github.com/pablocaminog/agentgw/actions/workflows/deployment-check.yml/badge.svg)](https://github.com/pablocaminog/agentgw/actions/workflows/deployment-check.yml) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 ![Agent Gateway dashboard showing AI requests, MCP calls, denials, model spend and latency from the local demo](docs/activity.png)
 
@@ -26,7 +28,9 @@ Agent Gateway lets you follow both sides of that session. Send the same `X-Trace
 
 ## Try it without API keys
 
-With Go 1.27 and Make installed, run the gateway against disposable local model and tool servers. No cloud account, Docker or paid inference required.
+[Download and verify the binary](DEPLOY.md#download-a-release), then run `./gateway verify --self-test --output json`. The gateway starts disposable model and tool servers on your machine. No cloud account, Docker or paid inference required.
+
+Prefer to build from source? With Go 1.27 and Make installed:
 
 ```sh
 git clone https://github.com/pablocaminog/agentgw.git
@@ -83,7 +87,7 @@ You can also connect an OpenAI-compatible server such as Ollama. [Add your first
 
 **Try the containers before renting a server.** In your own GitHub fork, open **Actions → Deployment check → Run workflow**. The [workflow](.github/workflows/deployment-check.yml) starts the real Compose stack and hosted image on a temporary Linux runner, exercises model and MCP requests, and checks what survives a restart. It uses synthetic credentials and local providers, publishes no endpoint and removes its volumes. [View deployment runs](https://github.com/pablocaminog/agentgw/actions/workflows/deployment-check.yml).
 
-After cloning the repo, open `docs/index.html` in a browser. Choose **Help me choose** or pick a deployment target, then click **Copy deployment prompt**. Paste it into your coding agent in the checkout. It will guide you through prerequisites, credential setup and verification. Copying the prompt runs nothing.
+[Open the deployment assistant](https://pablocaminog.github.io/agentgw/) or open `docs/index.html` offline. Choose **Help me choose** or pick a deployment target, then click **Copy deployment prompt**. Paste it into your coding agent in the checkout. It will guide you through prerequisites, credential setup and verification. Copying the prompt runs nothing.
 
 Prefer to do it yourself? Agent Gateway ships as one Go binary with local SQLite storage. Run **one instance per database** and keep the admin listener private.
 
@@ -104,4 +108,4 @@ Render opens a review for a paid service and persistent disk. The starter has no
 - **For agents:** use `analytics_query` to spot a problem and `audit_query` to investigate the trace. Keep [Admin MCP](AGENTS.md) credentials separate from ordinary data clients.
 - **For contributors:** run `make suite` for vet, race tests, acceptance checks and [simulated traffic](TECHNICAL.md#test-the-product-and-simulate-traffic). Use a [dedicated fixture](TECHNICAL.md#operate-and-troubleshoot) for live acceptance, never a production health probe.
 
-[Configuration schema](schemas/gateway.schema.json) · [Admin OpenAPI](api/openapi.yaml) · [Agent reference](llms.txt) · [Apache 2.0 license](LICENSE)
+[Ask a question](https://github.com/pablocaminog/agentgw/discussions) · [Report a bug](https://github.com/pablocaminog/agentgw/issues/new) · [Configuration schema](schemas/gateway.schema.json) · [Admin OpenAPI](api/openapi.yaml) · [Agent reference](llms.txt) · [Apache 2.0 license](LICENSE)

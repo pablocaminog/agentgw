@@ -8,7 +8,10 @@ trap 'rm -rf "$work"' EXIT
 base=http://127.0.0.1:8080
 
 ready() {
-  curl --retry 12 --retry-connrefused --retry-delay 1 --max-time 4 -fsS "$base/healthz" | jq -e '.ok == true' >/dev/null
+  # Docker can accept TCP and reset the socket before the gateway is listening.
+  # Retry only this idempotent readiness probe, never a tool or inference request.
+  curl --retry 12 --retry-all-errors --retry-delay 1 --max-time 4 -fsS "$base/healthz" -o "$work/health.json"
+  jq -e '.ok == true' "$work/health.json" >/dev/null
   [[ $(curl -sS -o /dev/null -w '%{http_code}' "$base/v1/models") == 401 ]]
   [[ $(curl -sS -o /dev/null -w '%{http_code}' "$base/admin/v1/catalog") == 404 ]]
   echo 'Healthy; anonymous inference rejected; admin endpoint not exposed'

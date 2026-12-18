@@ -30,6 +30,12 @@ jobs:
           docker run --rm gateway:test verify --self-test --output json | jq -e '{passed, checks: (.checks | length)} | select(.passed == true and .checks > 0)'
       - name: Check Compose, MCP, inference, persistence and hosted bootstrap
         run: bash deploy/check-containers.sh
+      - name: Show startup diagnostics
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 25 gateway bootstrap
+          docker logs --tail 25 "$COMPOSE_PROJECT_NAME-hosted" 2>/dev/null || true
       - name: Remove temporary services and volumes
         if: always()
         run: |

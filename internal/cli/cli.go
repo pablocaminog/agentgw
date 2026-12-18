@@ -53,6 +53,9 @@ type reportError struct {
 	error
 }
 
+// Release builds set version with -ldflags -X. Local builds stay identifiable.
+var version = "dev"
+
 func Run(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer) int {
 	o := &options{in: in, out: out, stderr: stderr}
 	root := &cobra.Command{Use: "gateway", Short: "AI inference and MCP governance gateway", SilenceUsage: true, SilenceErrors: true, PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -61,6 +64,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer
 		}
 		return nil
 	}}
+	root.Version = version
 	root.SetArgs(args)
 	root.SetOut(out)
 	root.SetErr(stderr)
