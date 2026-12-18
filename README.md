@@ -85,7 +85,7 @@ You can also connect an OpenAI-compatible server such as Ollama. [Add your first
 
 ## Deploy with your agent
 
-**Try the containers before renting a server.** In your own GitHub fork, open **Actions → Deployment check → Run workflow**. The [workflow](.github/workflows/deployment-check.yml) starts the real Compose stack and hosted image on a temporary Linux runner, exercises model and MCP requests, and checks what survives a restart. It uses synthetic credentials and local providers, publishes no endpoint and removes its volumes. [View deployment runs](https://github.com/pablocaminog/agentgw/actions/workflows/deployment-check.yml).
+**Try the containers before renting a server.** In your own GitHub fork, open **Actions → Deployment check → Run workflow**. The [workflow](.github/workflows/deployment-check.yml) starts the real Compose stack and hosted image on a temporary Linux runner, exercises model and MCP requests, and checks what survives a restart. It uses synthetic credentials and local providers, publishes no endpoint and removes its volumes. [See the v0.0.1 deployment check](https://github.com/pablocaminog/agentgw/actions/runs/50396605965).
 
 [Open the deployment assistant](https://pablocaminog.github.io/agentgw/) or open `docs/index.html` offline. Choose **Help me choose** or pick a deployment target, then click **Copy deployment prompt**. Paste it into your coding agent in the checkout. It will guide you through prerequisites, credential setup and verification. Copying the prompt runs nothing.
 

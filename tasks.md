@@ -42,11 +42,11 @@ Check each box only after its command passes.
 
 ### Phase 7: Acceptance Checklist & Packaging
 - [x] **T27** — Implement automated Production Acceptance Checklist runner (`gateway verify --self-test` & `--target`) (`internal/verify`). *Check:* `go test -race ./internal/verify/...`
-- [ ] **T28** — Add `AGENTS.md`, `llms.txt`, `README.md`, `examples/*.yaml`, `Dockerfile`, `docker-compose.yml` & run full build/container/verify smoke checks. *Check:* `CGO_ENABLED=0 go build ./cmd/gateway && docker build -t gateway:test .`
+- [x] **T28** — Add `AGENTS.md`, `llms.txt`, `README.md`, `examples/*.yaml`, `Dockerfile`, `docker-compose.yml` & run full build/container/verify smoke checks. *Check:* `CGO_ENABLED=0 go build ./cmd/gateway && docker build -t gateway:test .`
 
   - [x] Write the runbooks, examples, Dockerfile and Compose stack.
   - [x] Build static native and Linux/arm64 binaries; run the native example with local mock upstreams and `gateway verify --self-test --output json` (15/15 passed).
-  - [ ] On a Docker host, run `docker build -t gateway:test .`, `docker run --rm gateway:test doctor --help` and `docker compose --profile smoke config --quiet`.
+  - [x] On a Docker host, run `docker build -t gateway:test .`, `docker run --rm gateway:test doctor --help` and `docker compose --profile smoke config --quiet`. [Deployment and persistence checks](https://github.com/pablocaminog/agentgw/actions/runs/50396605965).
 
 ### Phase 8: Milestone A — Provider Presets & Super-Simple Hookups
 - [x] **T29** — Add optional provider preset field with built-in defaults for openai, anthropic, gemini, xai, deepseek, openrouter, vercel, cloudflare and bedrock (type, base_url, default key env var, default headers); explicit fields override; existing configs stay valid (internal/config/presets.go, types.go). *Check:* `go test -race ./internal/config -run TestPresets`

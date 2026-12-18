@@ -4,7 +4,7 @@
 
 Agent Gateway is a single Go executable. Applications send model requests to its AI Gateway. Agents discover and invoke approved tools through its MCP Portal. Operators configure both with a local file, manage credentials and approvals through the admin listener, and correlate activity using a trace ID.
 
-**Deployment boundary:** run one instance with a writable local SQLite database. No Redis, PostgreSQL, external JavaScript runtime or hosted control plane is required or configured. The browser supports OAuth consent, email action review and an optional read-only analytics view. Configuration and administrative mutations remain agent and CLI operations. The Dockerfile and Compose stack are provided; image and Compose execution remain unverified. The tested paths use native builds and local upstream fixtures, not live vendor accounts.
+**Deployment boundary:** run one instance with a writable local SQLite database. No Redis, PostgreSQL, external JavaScript runtime or hosted control plane is required or configured. The browser supports OAuth consent, email action review and an optional read-only analytics view. Configuration and administrative mutations remain agent and CLI operations. [GitHub-hosted Linux checks](https://github.com/pablocaminog/agentgw/actions/runs/50396605965) exercise both images, Compose, SQLite persistence and container replacement with local fixtures, not live vendor accounts.
 
 ## Contents
 
