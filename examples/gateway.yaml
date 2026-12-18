@@ -1,0 +1,73 @@
+version: "1"
+server:
+  listen: 127.0.0.1:8080
+  origin: http://127.0.0.1:8080
+storage:
+  path: gateway.db
+  master_key: ${GATEWAY_MASTER_KEY}
+auth:
+  tokens:
+    - id: operator
+      secret: ${GATEWAY_ADMIN_TOKEN}
+      subject: operator
+      scopes: [admin]
+    - id: test
+      secret: ${GATEWAY_TEST_TOKEN}
+      subject: developer
+      groups: [engineering]
+      scopes: [ai, mcp]
+      allowed_cidrs: [127.0.0.1/32]
+ai_gateway:
+  providers:
+    primary: {type: openai, base_url: 'https://api.openai.com', auth_mode: byok, api_key: '${OPENAI_API_KEY}'}
+    secondary: {type: anthropic, base_url: 'https://api.anthropic.com', auth_mode: byok, api_key: '${ANTHROPIC_API_KEY}'}
+  routes:
+    coder:
+      targets:
+        - {provider: primary, model: gpt-4.1}
+        - {provider: secondary, model: claude-sonnet-4-5, priority: 1}
+      retries: 1
+      cache_ttl: 5m
+  policies:
+    - id: engineering
+      groups: [engineering]
+      models: [coder]
+      providers: [primary, secondary]
+      rpm: 30
+      tpm: 100000
+      budget_usd: 50
+      alerts: [0.8, 0.95]
+      window: 24h
+  # Illustrative USD per million tokens; set current contracted prices before use.
+  pricing:
+    primary/gpt-4.1: {input: 2, output: 8}
+    secondary/claude-sonnet-4-5: {input: 3, output: 15}
+mcp_portal:
+  portals:
+    default: {servers: [docs], code_mode: offer, timeout: 2s, max_calls: 4}
+  servers:
+    docs:
+      transport: streamable_http
+      url: https://docs.example.org/mcp
+      auth_mode: service_token
+      credential: ${DOCS_TOKEN}
+      upstream_identity: docs-reader
+      default_disabled: true
+      tools:
+        read: {alias: read_doc, status: approved, read_only: true, cache_ttl: 30s}
+  policies:
+    - groups: [engineering]
+      portals: [default]
+      servers: [docs]
+      tools: [read]
+      expression: 'args.path.startsWith("/workspace/")'
+dlp:
+  enabled: true
+  action: redact
+  window: 128
+  prompt_injection: true
+telemetry:
+  payload_storage: metadata_only
+  retention_days: 30
+  sinks: [{type: jsonl_file, path: gateway.jsonl, max_bytes: 10485760}]
+admin_mcp: {enabled: true}

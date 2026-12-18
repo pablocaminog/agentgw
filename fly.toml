@@ -1,0 +1,25 @@
+# fly launch --no-deploy supplies the app name and region.
+[build]
+  dockerfile = "deploy/cloud.Dockerfile"
+
+[mounts]
+  source = "gateway_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

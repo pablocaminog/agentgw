@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: agentgw
+    runtime: docker
+    dockerfilePath: ./deploy/cloud.Dockerfile
+    dockerContext: .
+    plan: starter
+    numInstances: 1
+    autoDeployTrigger: 'off'
+    healthCheckPath: /healthz
+    disk:
+      name: gateway-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: '8080'
+      - key: GATEWAY_MASTER_KEY
+        generateValue: true
+      - key: GATEWAY_ADMIN_TOKEN
+        generateValue: true
+      - key: GATEWAY_DATA_TOKEN
+        generateValue: true

@@ -1,0 +1,29 @@
+x-gateway: &gateway
+  build:
+    context: .
+    target: gateway
+  image: gateway:local
+  volumes:
+    - state:/data
+    - ./examples:/examples:ro
+services:
+  bootstrap:
+    <<: *gateway
+    command: [init, --dir, /data, --if-missing]
+    healthcheck:
+      disable: true
+  gateway:
+    <<: *gateway
+    command: [serve, --config, "${GATEWAY_CONFIG:-/data/gateway.yaml}"]
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    ports: ["127.0.0.1:8080:8080"]
+    restart: unless-stopped
+  fixtures:
+    profiles: [smoke]
+    build:
+      context: .
+      target: fixtures
+volumes:
+  state:

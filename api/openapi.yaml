@@ -1,0 +1,286 @@
+openapi: 3.1.0
+info:
+  title: Gateway control plane
+  version: 1.0.0
+  description: Operations require an admin-scoped credential. Send JSON bodies (maximum 1 MiB). Never log an issuance response.
+servers:
+  - url: http://127.0.0.1:8081
+security:
+  - bearer: []
+paths:
+  /admin/v1/health:
+    get:
+      operationId: health
+      summary: Check credential store readiness
+      responses:
+        '200': {$ref: '#/components/responses/Success'}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/v1/metrics:
+    get:
+      operationId: metrics
+      summary: Scrape Prometheus counters and gauges
+      responses:
+        '200':
+          description: Admin requests, retained audit records and tools by approval status
+          content:
+            text/plain:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/v1/tokens:
+    post:
+      operationId: issueToken
+      summary: Generate a new token for a subject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Token'}
+      responses:
+        '201':
+          description: Store the generated secret securely. It cannot be retrieved later.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Token'}
+                  - type: object
+                    required: [id, secret]
+                    properties:
+                      secret: {type: string, readOnly: true}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/v1/tokens/{id}:
+    delete:
+      operationId: revokeToken
+      summary: Revoke a token immediately
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '204': {description: Token revoked}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/v1/catalog:
+    get:
+      operationId: listCatalog
+      summary: List current catalog entries, including disabled items
+      responses:
+        '200':
+          description: Portal catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Entry'}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/v1/catalog/sync:
+    post:
+      operationId: syncCatalog
+      summary: Refresh all upstream catalogs
+      responses:
+        '200': {$ref: '#/components/responses/Success'}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/v1/catalog/status:
+    post:
+      operationId: setCatalogStatus
+      summary: Approve or disable an upstream entry for one portal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Entry'}
+      responses:
+        '200': {$ref: '#/components/responses/Success'}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/v1/audit:
+    get:
+      operationId: queryAudit
+      summary: Query audit metadata without stored payloads
+      parameters:
+        - {name: plane, in: query, schema: {type: string}}
+        - {name: identity, in: query, schema: {type: string}}
+        - {name: trace_id, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: integer, minimum: 100, maximum: 599}}
+        - {name: since, in: query, schema: {type: string, format: date-time}}
+        - {name: after_id, in: query, description: Exclusive cursor, schema: {type: integer, minimum: 0, format: int64}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 100}}
+      responses:
+        '200':
+          description: Matching events in ascending ID order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Event'}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/v1/simulate:
+    post:
+      operationId: simulatePolicy
+      summary: Dry-run a policy decision without calling upstreams or reserving budget
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Simulation'}
+      responses:
+        '200':
+          description: Policy result only, independent of authentication, budget and catalog status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowed]
+                properties:
+                  allowed: {type: boolean}
+                  policy_id: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/mcp:
+    post:
+      operationId: adminMCP
+      summary: Send one stateless MCP JSON-RPC message when Admin MCP is enabled
+      description: Tools are gateway_doctor, gateway_verify, mcp_list_pending_tools, mcp_approve_tool, token_issue, token_revoke, audit_query and policy_simulate. Use tools/list for argument schemas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: {const: '2.0'}
+                id: {type: [string, integer]}
+                method: {type: string}
+                params: {type: object}
+      responses:
+        '200':
+          description: JSON-RPC response
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jsonrpc, id]
+                properties:
+                  jsonrpc: {const: '2.0'}
+                  id: {type: [string, integer, 'null']}
+                  result: {type: object}
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code: {type: integer}
+                      message: {type: string}
+        '202': {description: Notification accepted}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  responses:
+    Success:
+      description: Operation succeeded
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok]
+            properties:
+              ok: {const: true}
+    Error:
+      description: Invalid input, unauthorized, forbidden or operation unavailable
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: {type: string}
+        text/plain:
+          schema: {type: string}
+  schemas:
+    Strings:
+      type: array
+      items: {type: string}
+    Token:
+      type: object
+      required: [subject, scopes]
+      properties:
+        id: {type: string, description: Generated if omitted}
+        subject: {type: string, minLength: 1}
+        email: {type: string}
+        groups: {$ref: '#/components/schemas/Strings'}
+        scopes:
+          type: array
+          minItems: 1
+          items: {enum: [ai, mcp, admin]}
+        allowed_cidrs: {$ref: '#/components/schemas/Strings'}
+        expires_at: {type: string, format: date-time}
+        method: {enum: [api_key, service_token]}
+        client_id: {type: string, description: Required only for service tokens}
+    Entry:
+      type: object
+      required: [portal, server, kind, name, status]
+      properties:
+        portal: {type: string}
+        server: {type: string}
+        kind: {enum: [tools, prompts, resources]}
+        name: {type: string, description: Raw upstream name}
+        alias: {type: string}
+        status: {enum: [approved, disabled, blocked]}
+        schema: {type: object, readOnly: true}
+        schema_hash: {type: string, readOnly: true}
+        synced_at: {type: integer, format: int64, readOnly: true}
+        approved_by: {type: string, readOnly: true}
+    Event:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        time: {type: string, format: date-time}
+        plane: {type: string}
+        trace_id: {type: string}
+        request_id: {type: string}
+        identity: {type: string}
+        auth_method: {type: string}
+        requested_target: {type: string}
+        actual_provider_or_server: {type: string}
+        actual_model: {type: string}
+        upstream_auth_mode: {type: string}
+        upstream_identity: {type: string}
+        cache_status: {type: string}
+        payload_mode: {type: string}
+        status: {type: integer}
+        tokens_in: {type: integer}
+        tokens_out: {type: integer}
+        cost_usd: {type: number}
+        ttft_ms: {type: integer}
+        duration_ms: {type: integer}
+        dlp_findings: {$ref: '#/components/schemas/Strings'}
+        fallback_chain: {$ref: '#/components/schemas/Strings'}
+        auto_tier: {type: string}
+        auto_profile: {type: string}
+        auto_candidates: {$ref: '#/components/schemas/Strings'}
+        estimated_cost_usd: {type: number}
+        estimated_savings_usd: {type: number}
+    Simulation:
+      type: object
+      additionalProperties: false
+      required: [plane, subject]
+      properties:
+        plane: {enum: [ai, mcp]}
+        subject: {type: string, minLength: 1}
+        email: {type: string}
+        groups: {$ref: '#/components/schemas/Strings'}
+        token_id: {type: string}
+        client_ip: {type: string}
+        scopes: {$ref: '#/components/schemas/Strings'}
+        auth_method: {type: string}
+        provider: {type: string}
+        model: {type: string}
+        alias: {type: string}
+        portal: {type: string}
+        server: {type: string}
+        tool: {type: string, description: Omit both server and tool for portal admission}
+        arguments: {type: object, description: Tool arguments evaluated by CEL}
+      oneOf:
+        - properties: {plane: {const: ai}}
+          required: [provider, model]
+        - properties: {plane: {const: mcp}}
+          required: [portal]
+          dependentRequired: {server: [tool], tool: [server]}

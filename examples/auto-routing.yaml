@@ -1,0 +1,65 @@
+version: "1"
+server:
+  listen: 127.0.0.1:8080
+  origin: http://127.0.0.1:8080
+storage:
+  path: gateway.db
+  master_key: ${GATEWAY_MASTER_KEY}
+auth:
+  tokens:
+    - id: developer
+      secret: ${GATEWAY_TEST_TOKEN}
+      subject: developer
+      scopes: [ai]
+      allowed_cidrs: [127.0.0.1/32]
+ai_gateway:
+  providers:
+    ollama: {type: openai, base_url: 'http://127.0.0.1:11434/v1'}
+    openrouter: {preset: openrouter, api_key: '${OPENROUTER_API_KEY}'}
+    anthropic: {preset: anthropic, api_key: '${ANTHROPIC_API_KEY}'}
+  models:
+    ollama/nuextract-gw: {capabilities: [json_schema, stream], context_window: 8192, local: true, quality: {extract: 0.7}}
+    ollama/qwen2.5-coder:7b: {capabilities: [tools, stream], context_window: 32768, local: true, quality: {code: 0.7}}
+    ollama/qwen2.5vl:3b: {capabilities: [vision, stream], context_window: 32768, local: true, quality: {vision: 0.6}}
+    ollama/gemma3:4b: {capabilities: [vision, stream], context_window: 32768, local: true, quality: {simple: 0.6, general: 0.55}}
+    openrouter/deepseek/deepseek-v4.1-flash: {capabilities: [tools, json_schema, stream], context_window: 128000, quality: {general: 0.85, code: 0.85}}
+    anthropic/claude-sonnet-4-6: {capabilities: [tools, json_schema, vision, stream], context_window: 200000, quality: {reasoning: 0.95, code: 0.95, vision: 0.9, long_context: 0.95}}
+  auto:
+    enabled: true
+    default_profile: balanced
+    profiles:
+      balanced: {cost: 0.4, latency: 0.3, quality: 0.3, error: 0.2}
+      cheap: {cost: 0.8, latency: 0.1, quality: 0.1, error: 0.2}
+      fast: {cost: 0.2, latency: 0.7, quality: 0.1, error: 0.2}
+      best: {cost: 0.1, latency: 0.1, quality: 0.8, error: 0.2}
+      local: {cost: 0.2, latency: 0.2, quality: 0.2, error: 0.2, local_first: 1.0}
+    tiers:
+      extract: [ollama/nuextract-gw, openrouter/deepseek/deepseek-v4.1-flash]
+      code: [ollama/qwen2.5-coder:7b, openrouter/deepseek/deepseek-v4.1-flash, anthropic/claude-sonnet-4-6]
+      vision: [ollama/qwen2.5vl:3b, ollama/gemma3:4b, anthropic/claude-sonnet-4-6]
+      simple: [ollama/gemma3:4b, openrouter/deepseek/deepseek-v4.1-flash]
+      reasoning: [anthropic/claude-sonnet-4-6, openrouter/deepseek/deepseek-v4.1-flash]
+      long_context: [anthropic/claude-sonnet-4-6, openrouter/deepseek/deepseek-v4.1-flash]
+      general: [ollama/gemma3:4b, openrouter/deepseek/deepseek-v4.1-flash, anthropic/claude-sonnet-4-6]
+    budget_downgrade_at: 0.8
+    retries: 1
+    health: {error_threshold: 3, cooldown: 30s}
+    classifier: {enabled: false, provider: ollama, model: 'gemma3:4b', timeout: 75ms}
+  policies:
+    - id: development
+      subjects: [developer]
+      providers: [ollama, openrouter, anthropic]
+      models: [auto, 'auto:cheap', 'auto:fast', 'auto:best', 'auto:local']
+      rpm: 30
+      budget_usd: 10
+      window: 24h
+  # Illustrative USD per million tokens. Explicit zero prices also enable budget checks for local models.
+  pricing:
+    ollama/nuextract-gw: {input: 0, output: 0}
+    ollama/qwen2.5-coder:7b: {input: 0, output: 0}
+    ollama/qwen2.5vl:3b: {input: 0, output: 0}
+    ollama/gemma3:4b: {input: 0, output: 0}
+    openrouter/deepseek/deepseek-v4.1-flash: {input: 0.3, output: 0.6}
+    anthropic/claude-sonnet-4-6: {input: 3, output: 15}
+telemetry:
+  payload_storage: metadata_only

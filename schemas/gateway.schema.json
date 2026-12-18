@@ -1,0 +1,1141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/Config",
+  "$defs": {
+    "AIGatewayConfig": {
+      "properties": {
+        "models": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Model"
+          },
+          "type": "object"
+        },
+        "auto": {
+          "$ref": "#/$defs/AutoConfig"
+        },
+        "providers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Provider"
+          },
+          "type": "object"
+        },
+        "routes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Route"
+          },
+          "type": "object"
+        },
+        "policies": {
+          "items": {
+            "$ref": "#/$defs/AIPolicy"
+          },
+          "type": "array"
+        },
+        "pricing": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Price"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "AIPolicy": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "subjects": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tokens": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "providers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "models": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rpm": {
+          "type": "integer"
+        },
+        "tpm": {
+          "type": "integer"
+        },
+        "budget_usd": {
+          "type": "number"
+        },
+        "window": {
+          "type": "string"
+        },
+        "alerts": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "webhook": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id"
+      ]
+    },
+    "AdminMCPConfig": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "AuthConfig": {
+      "properties": {
+        "tokens": {
+          "items": {
+            "$ref": "#/$defs/Token"
+          },
+          "type": "array"
+        },
+        "users": {
+          "items": {
+            "$ref": "#/$defs/User"
+          },
+          "type": "array"
+        },
+        "clients": {
+          "items": {
+            "$ref": "#/$defs/Client"
+          },
+          "type": "array"
+        },
+        "oidc": {
+          "$ref": "#/$defs/OIDC"
+        },
+        "idps": {
+          "items": {
+            "$ref": "#/$defs/OIDC"
+          },
+          "type": "array"
+        },
+        "allow_query_key": {
+          "type": "boolean"
+        },
+        "trusted_proxies": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ip_keys": {
+          "items": {
+            "$ref": "#/$defs/Binding"
+          },
+          "type": "array"
+        },
+        "mtls": {
+          "items": {
+            "$ref": "#/$defs/Binding"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "AutoClassifier": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "AutoConfig": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "default_profile": {
+          "type": "string"
+        },
+        "profiles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AutoProfile"
+          },
+          "type": "object"
+        },
+        "tiers": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        "budget_downgrade_at": {
+          "type": "number"
+        },
+        "health": {
+          "$ref": "#/$defs/AutoHealth"
+        },
+        "classifier": {
+          "$ref": "#/$defs/AutoClassifier"
+        },
+        "retries": {
+          "type": "integer"
+        },
+        "cache_ttl": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "AutoHealth": {
+      "properties": {
+        "error_threshold": {
+          "type": "integer"
+        },
+        "cooldown": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "AutoProfile": {
+      "properties": {
+        "cost": {
+          "type": "number"
+        },
+        "latency": {
+          "type": "number"
+        },
+        "quality": {
+          "type": "number"
+        },
+        "error": {
+          "type": "number"
+        },
+        "local_first": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Binding": {
+      "properties": {
+        "match": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "match",
+        "subject"
+      ]
+    },
+    "Client": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "redirect_uris": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "grant_types": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id"
+      ]
+    },
+    "Config": {
+      "properties": {
+        "version": {
+          "type": "string",
+          "enum": [
+            "1"
+          ]
+        },
+        "server": {
+          "$ref": "#/$defs/ServerConfig"
+        },
+        "storage": {
+          "$ref": "#/$defs/StorageConfig"
+        },
+        "auth": {
+          "$ref": "#/$defs/AuthConfig"
+        },
+        "dlp": {
+          "$ref": "#/$defs/DLPConfig"
+        },
+        "telemetry": {
+          "$ref": "#/$defs/TelemetryConfig"
+        },
+        "ai_gateway": {
+          "$ref": "#/$defs/AIGatewayConfig"
+        },
+        "mcp_portal": {
+          "$ref": "#/$defs/MCPPortalConfig"
+        },
+        "admin_mcp": {
+          "$ref": "#/$defs/AdminMCPConfig"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "storage"
+      ]
+    },
+    "DLPConfig": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "prompt_injection": {
+          "type": "boolean"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "block",
+            "redact",
+            "flag"
+          ]
+        },
+        "webhook": {
+          "type": "string"
+        },
+        "patterns": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "window": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "MCPPolicy": {
+      "properties": {
+        "subjects": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tokens": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "portals": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "servers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "expression": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "MCPPortalConfig": {
+      "properties": {
+        "portals": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Portal"
+          },
+          "type": "object"
+        },
+        "servers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MCPServer"
+          },
+          "type": "object"
+        },
+        "policies": {
+          "items": {
+            "$ref": "#/$defs/MCPPolicy"
+          },
+          "type": "array"
+        },
+        "sync_interval": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "MCPServer": {
+      "properties": {
+        "transport": {
+          "type": "string",
+          "enum": [
+            "stdio",
+            "streamable_http",
+            "sse"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "prefix": {
+          "type": "string"
+        },
+        "auth_mode": {
+          "type": "string",
+          "enum": [
+            "none",
+            "per_user_oauth",
+            "admin_credential",
+            "service_token"
+          ]
+        },
+        "credential": {
+          "type": "string"
+        },
+        "upstream_identity": {
+          "type": "string"
+        },
+        "proxy": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "env_allowlist": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "default_disabled": {
+          "type": "boolean"
+        },
+        "require_per_user": {
+          "type": "boolean"
+        },
+        "oauth": {
+          "$ref": "#/$defs/UpstreamOAuth"
+        },
+        "tools": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Tool"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "transport"
+      ]
+    },
+    "Model": {
+      "properties": {
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "context_window": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "local": {
+          "type": "boolean"
+        },
+        "quality": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "context_window"
+      ]
+    },
+    "OIDC": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string",
+          "enum": [
+            "okta",
+            "google_workspace"
+          ]
+        },
+        "groups_claim": {
+          "type": "string"
+        },
+        "email_claim": {
+          "type": "string"
+        },
+        "hosted_domain": {
+          "type": "string"
+        },
+        "workloads": {
+          "items": {
+            "$ref": "#/$defs/Workload"
+          },
+          "type": "array"
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "audience": {
+          "type": "string"
+        },
+        "jwks_url": {
+          "type": "string"
+        },
+        "client_id": {
+          "type": "string"
+        },
+        "client_secret": {
+          "type": "string"
+        },
+        "redirect_url": {
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Portal": {
+      "properties": {
+        "servers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "code_mode": {
+          "type": "string",
+          "enum": [
+            "disabled",
+            "offer",
+            "default",
+            "required"
+          ]
+        },
+        "timeout": {
+          "type": "string"
+        },
+        "max_calls": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "servers"
+      ]
+    },
+    "Price": {
+      "properties": {
+        "input": {
+          "type": "number"
+        },
+        "output": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Provider": {
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "gemini",
+            "xai",
+            "deepseek",
+            "openrouter",
+            "vercel",
+            "cloudflare",
+            "bedrock"
+          ]
+        },
+        "region": {
+          "type": "string"
+        },
+        "account_id": {
+          "type": "string"
+        },
+        "gateway_id": {
+          "type": "string"
+        },
+        "extra_headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "auth": {
+          "$ref": "#/$defs/ProviderAuth"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "gemini"
+          ]
+        },
+        "base_url": {
+          "type": "string"
+        },
+        "auth_mode": {
+          "type": "string",
+          "enum": [
+            "byok",
+            "standard",
+            "passthrough"
+          ]
+        },
+        "api_key": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "ProviderAuth": {
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "api_key",
+            "passthrough",
+            "oauth_passthrough",
+            "per_user_oauth",
+            "oidc_exchange",
+            "aws_sigv4",
+            "gcp_adc",
+            "vercel_oidc",
+            "mtls"
+          ]
+        },
+        "region": {
+          "type": "string"
+        },
+        "role_arn": {
+          "type": "string"
+        },
+        "credentials_file": {
+          "type": "string"
+        },
+        "audience": {
+          "type": "string"
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "jwks_url": {
+          "type": "string"
+        },
+        "token_url": {
+          "type": "string"
+        },
+        "client_id": {
+          "type": "string"
+        },
+        "client_secret": {
+          "type": "string"
+        },
+        "subject_token_env": {
+          "type": "string"
+        },
+        "subject_token_file": {
+          "type": "string"
+        },
+        "subject_token_header": {
+          "type": "string"
+        },
+        "cert_file": {
+          "type": "string"
+        },
+        "key_file": {
+          "type": "string"
+        },
+        "ca_file": {
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "oauth": {
+          "$ref": "#/$defs/UpstreamOAuth"
+        },
+        "exchange_params": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "mode"
+      ]
+    },
+    "Route": {
+      "properties": {
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/Target"
+          },
+          "type": "array"
+        },
+        "cache_ttl": {
+          "type": "string"
+        },
+        "retries": {
+          "type": "integer"
+        },
+        "gateways": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "targets"
+      ]
+    },
+    "ServerConfig": {
+      "properties": {
+        "listen": {
+          "type": "string"
+        },
+        "admin_listen": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "cert_file": {
+          "type": "string"
+        },
+        "key_file": {
+          "type": "string"
+        },
+        "client_ca": {
+          "type": "string"
+        },
+        "require_client_cert": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Sink": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "stdout",
+            "jsonl_file",
+            "http_batch",
+            "otlp_http"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "payload_storage": {
+          "type": "string",
+          "enum": [
+            "none",
+            "metadata_only",
+            "full"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer"
+        },
+        "batch_size": {
+          "type": "integer"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "type"
+      ]
+    },
+    "StorageConfig": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "master_key": {
+          "type": "string"
+        },
+        "cache_size": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path",
+        "master_key"
+      ]
+    },
+    "Target": {
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "weight": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "provider",
+        "model"
+      ]
+    },
+    "TelemetryConfig": {
+      "properties": {
+        "format": {
+          "type": "string"
+        },
+        "payload_storage": {
+          "type": "string",
+          "enum": [
+            "none",
+            "metadata_only",
+            "full"
+          ]
+        },
+        "retention_days": {
+          "type": "integer"
+        },
+        "sinks": {
+          "items": {
+            "$ref": "#/$defs/Sink"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Token": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "client_id": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "allowed_cidrs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "secret",
+        "subject"
+      ]
+    },
+    "Tool": {
+      "properties": {
+        "alias": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "disabled",
+            "approved",
+            "blocked"
+          ]
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "cache_ttl": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "UpstreamOAuth": {
+      "properties": {
+        "client_id": {
+          "type": "string"
+        },
+        "client_secret": {
+          "type": "string"
+        },
+        "auth_url": {
+          "type": "string"
+        },
+        "token_url": {
+          "type": "string"
+        },
+        "callback_url": {
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "User": {
+      "properties": {
+        "subject": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "password_hash": {
+          "type": "string"
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "subject",
+        "password_hash"
+      ]
+    },
+    "Workload": {
+      "properties": {
+        "client_id": {
+          "type": "string"
+        },
+        "external_subject": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "client_id",
+        "external_subject",
+        "subject",
+        "scopes"
+      ]
+    }
+  }
+}

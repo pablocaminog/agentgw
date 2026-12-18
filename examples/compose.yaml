@@ -1,0 +1,29 @@
+version: "1"
+storage:
+  path: /data/gateway.db
+  master_key: file:///data/master.key
+auth:
+  tokens:
+    - {id: admin, subject: operator, scopes: [admin], secret: file:///data/admin.token}
+    - {id: test, subject: developer, scopes: [ai, mcp], secret: file:///data/test.token}
+dlp:
+  enabled: true
+  action: redact
+  patterns: {canary: GW_VERIFY_CANARY_3847}
+ai_gateway:
+  providers:
+    mock: {type: openai, base_url: 'http://fixtures:8090', auth_mode: standard}
+  routes:
+    coder: {targets: [{provider: mock, model: verify-ok}], cache_ttl: 2m}
+  policies:
+    - {id: demo, subjects: [developer], providers: [mock], models: [coder]}
+mcp_portal:
+  portals:
+    default: {servers: [verify], code_mode: offer}
+  servers:
+    verify:
+      transport: streamable_http
+      url: http://fixtures:8090/mcp
+      default_disabled: true
+      tools:
+        verify_public: {status: approved, read_only: true, cache_ttl: 30s}

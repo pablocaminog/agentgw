@@ -1,0 +1,41 @@
+# Validation example only: loopback, no client credentials and an in-memory DB.
+# For deployment, copy ai_gateway into a private `gateway init` configuration.
+# For validation only, set GATEWAY_MASTER_KEY with: export GATEWAY_MASTER_KEY="$(openssl rand -base64 32)"
+version: "1"
+server:
+  listen: 127.0.0.1:8080
+  origin: http://127.0.0.1:8080
+storage:
+  path: ":memory:"
+  master_key: ${GATEWAY_MASTER_KEY}
+
+# `gateway provider list` reports which default key variables are set.
+# An absent default key permits validation, not authenticated upstream calls.
+ai_gateway:
+  providers:
+    openai: {preset: openai}            # OPENAI_API_KEY
+    anthropic: {preset: anthropic}      # ANTHROPIC_API_KEY
+    gemini: {preset: gemini}            # GEMINI_API_KEY
+    xai: {preset: xai}                  # XAI_API_KEY
+    deepseek: {preset: deepseek}        # DEEPSEEK_API_KEY
+    openrouter: {preset: openrouter}    # OPENROUTER_API_KEY
+    vercel: {preset: vercel}            # AI_GATEWAY_API_KEY
+    cloudflare:                         # CLOUDFLARE_API_TOKEN
+      preset: cloudflare
+      account_id: "00000000000000000000000000000000" # Replace with your account ID.
+      gateway_id: demo # Required for @cf/ Workers AI models.
+    bedrock:                            # AWS_BEARER_TOKEN_BEDROCK
+      preset: bedrock
+      region: us-east-1 # Short-term Bedrock API keys last at most 12 hours.
+  routes:
+    chat:
+      targets:
+        - {provider: openai, model: gpt-4.1}
+    workers:
+      targets:
+        - {provider: cloudflare, model: "@cf/meta/llama-3.1-8b-instruct"}
+  policies:
+    - id: demo
+      groups: [engineering]
+      models: [chat, workers]
+      providers: [openai, cloudflare]

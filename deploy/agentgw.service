@@ -1,0 +1,25 @@
+[Unit]
+Description=Agent Gateway (AI and MCP)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=agentgw
+Group=agentgw
+StateDirectory=agentgw
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/agentgw
+UMask=0077
+ExecStartPre=/usr/local/bin/gateway validate --config /etc/agentgw/gateway.yaml
+ExecStart=/usr/local/bin/gateway serve --config /etc/agentgw/gateway.yaml
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

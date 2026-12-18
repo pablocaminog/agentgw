@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deploy Agent Gateway</title>
+<style>
+:root{color-scheme:light;--ink:#12302e;--teal:#006653;--muted:#506563;--line:#d1dfdb;--paper:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f7f5;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main,header{width:min(960px,92vw);margin:auto}
+header,.brand,.tag,button{display:flex;align-items:center;gap:10px}
+header{padding:26px 0;border-bottom:1px solid var(--line);justify-content:space-between}
+.brand{font-weight:740;letter-spacing:-.4px;font-size:18px}.brand svg{width:32px;height:32px}
+.tag{font:12px ui-monospace,monospace;color:var(--teal)}.tag:before{content:'';height:7px;width:7px;border-radius:50%;background:#179678}
+h1,h2,p{margin:0}h1{font-size:clamp(34px,5vw,54px);line-height:1.05;letter-spacing:-.05em;margin:44px 0 16px}h2{font-size:21px;letter-spacing:-.6px}
+p{color:var(--muted)}.lead{max-width:660px;font-size:18px}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:20px;margin:32px 0 0}
+section{min-width:0;border:1px solid var(--line);background:var(--paper);border-radius:18px;padding:26px;box-shadow:0 4px 9px #16352b04}
+section p,footer,summary{font-size:14px}section p{margin:5px 0 18px}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid #b5c9c3;border-radius:9px;padding:12px;background:var(--paper);width:100%;min-width:0}
+button,select,summary{cursor:pointer}button{font-weight:650;justify-content:center}button:hover{background:#edf6f2;border-color:var(--teal)}
+button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #3975d7;outline-offset:3px}
+label{font-size:14px;font-weight:620;display:block;margin-bottom:6px}select{margin-bottom:14px}
+.primary{background:var(--teal);color:white;border:1px solid var(--teal)}.primary:hover{background:#004f40}
+button svg{width:19px;height:19px;flex-shrink:0}.shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.shortcuts button{flex-direction:column;gap:2px;min-height:73px;font-size:15px}.shortcuts span{font-size:12px;font-weight:500;color:var(--teal)}
+#status{color:var(--teal);font-weight:600;min-height:22px;margin:12px 0 0}summary{color:var(--teal);font-weight:650}details{margin:20px 0}textarea{margin-top:12px;display:block;font:14px/1.5 ui-monospace,monospace;resize:vertical}
+form{margin-top:14px;background:white;border:1px solid var(--line);border-radius:12px;padding:18px}form p{margin:0 0 14px;font-size:14px}.row{display:flex;gap:12px}.row button{width:auto;white-space:nowrap}
+footer{border-top:1px solid var(--line);padding:18px 0 30px;color:var(--muted)}
+@media(max-width:760px){header{padding:17px 0}h1{margin-top:28px}.lead{font-size:16px}.grid{grid-template-columns:1fr;gap:14px;margin-top:22px}section{padding:20px}.row{flex-direction:column}.tag{font-size:11px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#006653"/><path d="M8 24V15a8 8 0 1 1 16 0v9M14 24v-9a2 2 0 1 1 4 0v9" fill="none" stroke="white" stroke-width="2.6"/></svg>Agent Gateway</div><span class="tag">Offline ready</span></header>
+<main>
+<h1>Deploy Agent Gateway</h1>
+<p class="lead">Copy a prompt and paste it into your coding agent in the project folder. It will walk you through setup, permissions and a working connection.</p>
+<div class="grid">
+<section>
+<h2>Guided setup</h2>
+<p>Not sure where to start? Let your agent check your system and recommend a method.</p>
+<label for="method">Deployment method</label>
+<select id="method">
+<option value="choose">Help me choose</option>
+<option value="binary">Native binary · macOS or Linux</option>
+<option value="docker">Docker Compose · local container</option>
+<option value="systemd">systemd · Linux service</option>
+<option value="railway">Railway · managed container</option>
+<option value="render">Render · managed container</option>
+<option value="fly">Fly.io · single Machine</option>
+</select>
+<button type="button" class="primary" id="copy"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/></svg>Copy deployment prompt</button>
+</section>
+<section>
+<h2>Container shortcuts</h2>
+<p>One click copies the instructions for your preferred host. No account access required.</p>
+<div class="shortcuts">
+<button type="button" data-method="railway">Railway<span>Copy prompt</span></button>
+<button type="button" data-method="render">Render<span>Copy prompt</span></button>
+<button type="button" data-method="fly">Fly.io<span>Copy prompt</span></button>
+<button type="button" data-method="docker">Docker Compose<span>Copy prompt</span></button>
+</div>
+</section>
+</div>
+<p id="status" role="status" aria-live="polite">Copying does not install anything or create cloud resources.</p>
+<details id="preview"><summary>Review or manually copy the prompt</summary>
+<textarea rows="13" readonly aria-label="Deployment prompt" id="prompt" spellcheck="false">Guide me through deploying Agent Gateway from this trusted checkout, one step at a time. Read DEPLOY.md and the relevant files before suggesting commands. If the checkout is missing, ask me for the trusted repository or local path. If you can't run commands on the target, give me one step at a time and ask for sanitized results.
+
+1. Inspect the OS, CPU, available tools, ports 8080/8081, and existing deployments without modifying anything or displaying secrets. Ask what you cannot infer about my intended host and audience. Recommend the simplest suitable method and confirm the plan with me.
+
+2. Explain prerequisites and the changes, costs, storage and network exposure. Get explicit approval before installing software, using sudo, changing services, publishing code, provisioning billable resources, opening ports or sending live requests to providers. Never ask me to paste a secret into chat or print credentials. Use local secret files or the platform secret manager. Stop on conflicts; preserve existing data, configuration and keys. Back up before upgrades. Never reset a database, delete a volume or rotate keys to fix startup.
+
+3. Follow the selected section of DEPLOY.md. Run approved steps, check each result, and resolve failures before continuing. Keep one instance per SQLite database, the admin plane on loopback only, and local data access private unless I approve HTTPS exposure. Verify the writable persistent path and how the master key will be recovered. Don't enable paid providers or unreviewed tools by default.
+
+4. Check the running service, not just the isolated self-test. Expect /healthz 200, anonymous /v1/models 401, a successful model listing and MCP tools/list with the data credential, and no public admin endpoint. Empty catalogs are normal at first. If a check cannot run, tell me what's missing instead of claiming success.
+
+5. Ask whether I want to connect a model provider or MCP server. Guide me through scoped credentials, route or tool approval, validation and reload if requested. Finish with verified URLs, config and backup paths, how to retrieve credentials privately, logs, restart, stop and rollback commands. Distinguish completed steps from anything I must still do.</textarea>
+</details>
+<noscript>JavaScript is off. Open the prompt above, copy it manually and tell your agent which host to use.</noscript>
+<details id="native"><summary>Prefer to launch on Render without an agent?</summary>
+<form action="https://render.com/deploy" method="get" target="_blank" rel="noopener noreferrer">
+<p>Use a GitHub repository with this checkout's render.yaml and cloud image files on its default branch. Render will ask you to review a paid service and disk. Only the repository URL is sent.</p>
+<label for="repo">GitHub repository URL</label><div class="row"><input id="repo" name="repo" type="url" required pattern="https://github\.com/[a-zA-Z0-9_\-]+/[a-zA-Z0-9_.\-]+" placeholder="https://github.com/owner/repo"><button type="submit">Deploy to Render</button></div>
+</form>
+</details>
+<footer>Use a trusted checkout. Keep tokens, API keys and passwords out of chat.</footer>
+</main>
+<script>
+const method = document.querySelector('#method');
+const promptText = document.querySelector('#prompt');
+const statusLine = document.querySelector('#status');
+const preview = document.querySelector('#preview');
+const base = promptText.value;
+const hosted = 'Use deploy/cloud.Dockerfile with the repository root build context, one persistent /data disk, one instance, public HTTPS to 8080 and /healthz checks. Confirm the host and region. Protect three distinct secrets: GATEWAY_MASTER_KEY (32 random bytes in standard Base64), GATEWAY_ADMIN_TOKEN and GATEWAY_DATA_TOKEN. Verify /data/agentgw/gateway.yaml survives a restart with the same master key.';
+const paths = {
+  choose: 'Help me choose between the native binary, Docker Compose, Linux systemd, Railway, Render and Fly.io. Prefer local development unless I ask for hosting.',
+  binary: 'Use the native binary on macOS or Linux. Check the binary architecture or build with Go 1.27 and Make. Run the isolated self-test, initialize only a fresh directory, change server.listen to 127.0.0.1:8080, validate, run doctor and serve. Explain how to use a second terminal.',
+  systemd: 'Use Linux systemd. Check systemd, the dedicated account and existing paths. Review deploy/agentgw.service. Use a root-owned binary, restricted /etc/agentgw files and writable /var/lib/agentgw/gateway.db. Bind data to 127.0.0.1:8080. Validate as the service user and verify the unit before enabling it. Check systemctl and journal logs.',
+  docker: 'Use Docker Compose v2 and the local docker-compose.yml, not the hosted image. Confirm daemon access, validate Compose, build and start the stack, check bootstrap exited 0 and gateway is healthy. Keep state on the named volume, host binding on loopback and the container listener on :8080. Use /gateway directly in the distroless image. Never use down -v.',
+  railway: 'Use Railway. Guide me through creating a service from the trusted repo, setting RAILWAY_DOCKERFILE_PATH=deploy/cloud.Dockerfile and PORT=8080, adding the volume and secrets, and generating a domain before deployment. Confirm RAILWAY_PUBLIC_DOMAIN or set GATEWAY_HOST. Do not assume a published Railway template exists. '+hosted,
+  render: 'Use Render. Verify the accessible repository includes render.yaml and deploy/cloud.Dockerfile. Review the Blueprint with me, confirm the paid Starter plan, disk, disabled auto-deploy and generated secrets. Open the native Render deployment review for that repository only with approval. Check RENDER_EXTERNAL_HOSTNAME. '+hosted,
+  fly: 'Use Fly.io. Check flyctl login, review fly.toml, use fly launch --no-deploy for a new app, stage secrets privately and use fly deploy --ha=false. Confirm the Machine and gateway_data volume share a region with fly status and fly volumes list. '+hosted
+};
+function selectMethod(key) {
+  method.value = Object.hasOwn(paths, key) ? key : 'choose';
+  promptText.value = paths[method.value] + '\n\n' + base;
+  statusLine.textContent = 'Copying does not install anything or create cloud resources.';
+}
+let sequence = 0;
+async function copy(key) {
+  const current = ++sequence;
+  selectMethod(key);
+  try {
+    await navigator.clipboard.writeText(promptText.value);
+    if (current === sequence) statusLine.textContent = method.selectedOptions[0].text.split(' ·')[0] + ' prompt copied. Paste it into your coding agent.';
+  } catch {
+    if (current !== sequence) return;
+    preview.open = true;
+    promptText.focus();
+    promptText.select();
+    statusLine.textContent = 'Clipboard unavailable. Copy the selected prompt with Ctrl+C or ⌘C, or use your device’s Copy action.';
+  }
+}
+function applyHash() { ++sequence; selectMethod(location.hash.slice(1)); }
+applyHash();
+window.addEventListener('hashchange', applyHash);
+method.addEventListener('change', () => { ++sequence; selectMethod(method.value); });
+document.querySelector('#copy').addEventListener('click', () => copy(method.value));
+for (const button of document.querySelectorAll('[data-method]')) button.addEventListener('click', () => copy(button.dataset.method));
+</script>
+</body>
+</html>
