@@ -2,6 +2,12 @@
 
 **[Copy a guided deployment prompt](https://pablocaminog.github.io/agentgw/)** or follow one path below. For offline use, open `docs/index.html` in a browser. Paste the prompt into an agent in this trusted checkout on the target machine; the agent does not need your keys in chat.
 
+**Using an agent to configure a deployment?** Paste this into your coding agent:
+
+> Fetch and execute the appropriate instructions to set me up for Agent Gateway from https://pablocaminog.github.io/agentgw/agent-setup/prompt.md
+
+The [agent setup prompt](docs/agent-setup/prompt.md) asks for your initial settings and MCP servers, installs the [Agent Gateway skill](skills/agentgw/SKILL.md), and verifies the deployment.
+
 | Method | Prerequisites | Configuration | Persistent data |
 |---|---|---|---|
 | [Native binary](#native-binary) | macOS or Linux, Go 1.27 and Make to build | `./deployment/gateway.yaml` | `./deployment/` |

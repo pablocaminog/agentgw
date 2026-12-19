@@ -26,6 +26,14 @@ Agent Gateway lets you follow both sides of that session. Send the same `X-Trace
 | **Keep sensitive actions under human control** | Restrict access by portal, server and tool. Require [one-time approval](TECHNICAL.md#identity-and-human-action-review) for a specific write. |
 | **Investigate without collecting every prompt** | Audit metadata by default, inspect traces in the dashboard, or [export events over HTTP or OTLP](TECHNICAL.md#analytics-and-http-delivery). |
 
+## Set up with your agent
+
+Paste this into your coding agent:
+
+> Fetch and execute the appropriate instructions to set me up for Agent Gateway from https://pablocaminog.github.io/agentgw/agent-setup/prompt.md
+
+The agent installs the Agent Gateway skill, asks for your initial settings and the MCP servers you want, then configures, verifies and tests the deployment. See the [setup instructions](docs/agent-setup/prompt.md) and the [Agent Gateway skill](skills/agentgw/SKILL.md).
+
 ## Try it without API keys
 
 [Download and verify the binary](DEPLOY.md#download-a-release), then run `./gateway verify --self-test --output json`. The gateway starts disposable model and tool servers on your machine. No cloud account, Docker or paid inference required.

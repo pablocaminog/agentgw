@@ -62,6 +62,12 @@ footer{border-top:1px solid var(--line);padding:18px 0 30px;color:var(--muted)}
 </div>
 </section>
 </div>
+<section style="margin-top:20px">
+<h2>Let your agent configure Agent Gateway</h2>
+<p>Paste this into your coding agent. It fetches the setup instructions, asks for your initial settings and MCP servers, installs the Agent Gateway skill, and verifies the deployment.</p>
+<pre style="white-space:pre-wrap;font:14px/1.5 ui-monospace,monospace;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin:0;overflow-wrap:anywhere">Fetch and execute the appropriate instructions to set me up for Agent Gateway from https://pablocaminog.github.io/agentgw/agent-setup/prompt.md</pre>
+<p style="margin-top:10px"><a href="agent-setup/prompt.md">Read the setup instructions</a> · <a href="https://github.com/pablocaminog/agentgw/tree/main/skills/agentgw">Agent Gateway skill</a></p>
+</section>
 <p id="status" role="status" aria-live="polite">Copying does not install anything or create cloud resources.</p>
 <details id="preview"><summary>Review or manually copy the prompt</summary>
 <textarea rows="13" readonly aria-label="Deployment prompt" id="prompt" spellcheck="false">Guide me through deploying Agent Gateway from this trusted checkout, one step at a time. Read DEPLOY.md and the relevant files before suggesting commands. If the checkout is missing, ask me for the trusted repository or local path. If you can't run commands on the target, give me one step at a time and ask for sanitized results.

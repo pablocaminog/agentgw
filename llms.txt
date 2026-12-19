@@ -3,6 +3,8 @@
 > One static Go binary. Separate AI, MCP and admin scopes. Configuration version "1".
 
 - [Runbook](AGENTS.md)
+- [Agent setup prompt](docs/agent-setup/prompt.md) — paste `Fetch and execute the appropriate instructions to set me up for Agent Gateway from https://pablocaminog.github.io/agentgw/agent-setup/prompt.md` into a coding agent. It installs the Agent Gateway skill, asks for initial settings and MCP servers, configures and verifies the deployment.
+- [Agent Gateway skill](skills/agentgw/SKILL.md) — how to create, edit and modify providers, routes, MCP servers, policies, approvals and operations.
 - [Deployment procedure](DEPLOY.md) — native binary, Docker Compose, Linux systemd. [Copy a guided deployment prompt](docs/index.html) in a browser.
 - [Config schema](schemas/gateway.schema.json)
 - [Admin OpenAPI](api/openapi.yaml)
