@@ -6,7 +6,7 @@
 
 > Fetch and execute the appropriate instructions to set me up for Agent Gateway from https://pablocaminog.github.io/agentgw/agent-setup/prompt.md
 
-The [agent setup prompt](docs/agent-setup/prompt.md) asks for your initial settings and MCP servers, installs the [Agent Gateway skill](skills/agentgw/SKILL.md), and verifies the deployment.
+The [agent setup prompt](docs/agent-setup/prompt.md) asks for your initial settings and MCP servers, installs the [Agent Gateway skills](skills/), and verifies the deployment.
 
 | Method | Prerequisites | Configuration | Persistent data |
 |---|---|---|---|

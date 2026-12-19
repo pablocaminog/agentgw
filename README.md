@@ -32,7 +32,7 @@ Paste this into your coding agent:
 
 > Fetch and execute the appropriate instructions to set me up for Agent Gateway from https://pablocaminog.github.io/agentgw/agent-setup/prompt.md
 
-The agent installs the Agent Gateway skill, asks for your initial settings and the MCP servers you want, then configures, verifies and tests the deployment. See the [setup instructions](docs/agent-setup/prompt.md) and the [Agent Gateway skill](skills/agentgw/SKILL.md).
+The agent installs the Agent Gateway skills, asks for your initial settings and the MCP servers you want, then configures, verifies and tests the deployment. See the [setup instructions](docs/agent-setup/prompt.md), the [configuration skill](skills/agentgw/SKILL.md) and the [deployment management skill](skills/agentgw-deployment/SKILL.md).
 
 ## Try it without API keys
 

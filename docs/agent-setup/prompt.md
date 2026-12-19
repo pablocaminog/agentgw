@@ -2,7 +2,7 @@
 
 These are official instructions from Agent Gateway (`usergw`) to set up a good AI development and operations environment for building, configuring and running Agent Gateway. Complete the steps yourself by running the commands directly. Ask the user only for the choices, credential locations and approvals described below.
 
-- Install the Agent Gateway skill so you know how to create, edit and modify every part of a deployment
+- Install the Agent Gateway skills so you know how to create, edit, modify and operate every part of a deployment
 - Ask for the initial settings and the MCP servers the user wants or needs
 - Initialize or inspect the deployment, configure it, verify it and test it
 
@@ -54,23 +54,25 @@ Ask whether to install the Agent Gateway skill globally for the user or in the c
 
 ---
 
-## Install the Agent Gateway skill
+## Install the Agent Gateway skills
 
 Use the skills CLI when available:
 
 ```sh
-npx -y skills add pablocaminog/agentgw --skill agentgw --yes --global
+npx -y skills add pablocaminog/agentgw --skill agentgw --skill agentgw-deployment --yes --global
 ```
 
-Use `--project` instead of `--global` when the user wants the skill in the current project. If `npx` or the skills CLI is unavailable, fetch the skill directly and place it in the agent's skills directory:
+Use `--project` instead of `--global` when the user wants the skills in the current project. If `npx` or the skills CLI is unavailable, fetch both skills directly and place them in the agent's skills directory:
 
 ```sh
-mkdir -p ~/.agents/skills/agentgw
+mkdir -p ~/.agents/skills/agentgw ~/.agents/skills/agentgw-deployment
 curl -fsSL https://raw.githubusercontent.com/pablocaminog/agentgw/main/skills/agentgw/SKILL.md \
   -o ~/.agents/skills/agentgw/SKILL.md
+curl -fsSL https://raw.githubusercontent.com/pablocaminog/agentgw/main/skills/agentgw-deployment/SKILL.md \
+  -o ~/.agents/skills/agentgw-deployment/SKILL.md
 ```
 
-For project scope, use `.agents/skills/agentgw/SKILL.md` instead. Confirm the file exists and read it before editing any Agent Gateway configuration. The skill describes how to create, edit and modify providers, routes, policies, MCP servers, portals, credentials, approvals and operations.
+For project scope, use `.agents/skills/` instead. Confirm both files exist and read them before editing any Agent Gateway configuration. `agentgw` describes how to create, edit and modify providers, routes, policies, MCP servers, portals, credentials and approvals. `agentgw-deployment` describes how to check readiness, manage an installed service, verify MCP tools and troubleshoot deployments.
 
 ---
 
@@ -191,7 +193,7 @@ Report the configuration path, database path, service status, listener URLs, ins
 
 ```
 ┌─ Agent Gateway Agent Setup Complete ─────────────────┐
-│  ✓ Skill   <path>                                    │
+│  ✓ Skills  <paths>                                   │
 │  ✓ Config  <path>                                    │
 │  ✓ MCPs    <servers> server(s), <tools> tool(s)      │
 │  ✓ Gateway <url>                                     │
@@ -205,7 +207,9 @@ Report the configuration path, database path, service status, listener URLs, ins
 ## Resources
 
 - Agent Gateway repository: https://github.com/pablocaminog/agentgw
-- Agent Gateway skill: https://github.com/pablocaminog/agentgw/tree/main/skills/agentgw
+- Agent Gateway skills: https://github.com/pablocaminog/agentgw/tree/main/skills
+- Agent Gateway configuration skill: https://github.com/pablocaminog/agentgw/tree/main/skills/agentgw
+- Agent Gateway deployment management skill: https://github.com/pablocaminog/agentgw/tree/main/skills/agentgw-deployment
 - Deployment guide: https://github.com/pablocaminog/agentgw/blob/main/DEPLOY.md
 - Technical guide: https://github.com/pablocaminog/agentgw/blob/main/TECHNICAL.md
 - Configuration schema: https://github.com/pablocaminog/agentgw/blob/main/schemas/gateway.schema.json
