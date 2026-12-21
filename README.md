@@ -65,7 +65,7 @@ Which model handles `coder`? Is the `deploy` tool actually approved, or just lis
 
 Operators can preview a configuration patch, apply it after review, manage tokens, curate tools and investigate activity from the same terminal. [Create a reader token and try the CLI](TECHNICAL.md#manage-the-gateway-from-a-terminal) · [Go management SDK](sdk) · [Admin API](api/openapi.yaml)
 
-These commands and the configuration portal require the current source build (`make build`), not the original v0.0.1 binary.
+**New in [v0.0.2](https://github.com/pablocaminog/agentgw/releases/tag/v0.0.2):** inspect a live deployment, preview configuration changes and manage access from the terminal. Already running v0.0.1? [Upgrade in place](DEPLOY.md#upgrade-an-existing-installation) without regenerating credentials.
 
 ## Decide where the agent needs to stop
 

@@ -161,7 +161,7 @@ CFG=deployment/gateway.yaml
 
 ## Manage the gateway from a terminal
 
-Use the current source build for both the CLI and server. The v0.0.1 release predates these interfaces. `gateway commands` lists available terminal operations, arguments, flag types and required flags in JSON. `gateway config schema` emits the full JSON Schema without a configuration file. CLI output goes to stdout, command errors to stderr, exit code 1 on failure. Inspect `allowed`, `passed` or `written` in the result rather than equating a completed query with approval.
+Use v0.0.2 or later for both the CLI and server. The v0.0.1 release predates these interfaces. `gateway commands` lists available terminal operations, arguments, flag types and required flags in JSON. `gateway config schema` emits the full JSON Schema without a configuration file. CLI output goes to stdout, command errors to stderr, exit code 1 on failure. Inspect `allowed`, `passed` or `written` in the result rather than equating a completed query with approval.
 
 ### Inspect the right source
 
@@ -232,7 +232,7 @@ The Admin MCP equivalents `config_inspect` (optional `section`) and `token_list`
 
 ### Go management SDK
 
-The [public `sdk` package](sdk) uses only the Go standard library. Import `github.com/pablocaminog/agentgw/sdk` from a revision with the new commands. Pass the origin, a bearer token and an optional trusted `http.RoundTripper` for custom TLS. Use context deadlines. API responses use `json.RawMessage` matching the [OpenAPI contract](api/openapi.yaml); `Metrics` returns text and `Issue` returns the ID and secret separately. Never log either the client or the secret. Non-2xx failures expose `*sdk.HTTPError` with the status, not the response body.
+The [public `sdk` package](sdk) uses only the Go standard library. Install the client with `go get github.com/pablocaminog/agentgw/sdk@v0.0.2`. Pass the origin, a bearer token and an optional trusted `http.RoundTripper` for custom TLS. Use context deadlines. API responses use `json.RawMessage` matching the [OpenAPI contract](api/openapi.yaml); `Metrics` returns text and `Issue` returns the ID and secret separately. Never log either the client or the secret. Non-2xx failures expose `*sdk.HTTPError` with the status, not the response body.
 
 ```go
 client, err := sdk.New(os.Getenv("GATEWAY_ADMIN_URL"), os.Getenv("GATEWAY_ADMIN_TOKEN"), nil)

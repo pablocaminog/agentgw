@@ -18,11 +18,11 @@ Run commands from the repository root. Use only one path per host unless you cha
 
 ## Download a release
 
-Choose your archive on [GitHub Releases](https://github.com/pablocaminog/agentgw/releases/latest). `darwin` means macOS; use `arm64` for Apple Silicon or ARM Linux and `amd64` for Intel/AMD 64-bit hosts. The first release is unsigned. Verify the archive against `SHA256SUMS` before extracting. For example, in an empty directory:
+Choose your archive on [GitHub Releases](https://github.com/pablocaminog/agentgw/releases/latest). `darwin` means macOS; use `arm64` for Apple Silicon or ARM Linux and `amd64` for Intel/AMD 64-bit hosts. The binaries are unsigned and not notarized. Verify the archive against `SHA256SUMS` before extracting. For example, in an empty directory:
 
 ```sh
 set -e
-version=0.0.1
+version=0.0.2
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 case $(uname -m) in arm64|aarch64) arch=arm64 ;; x86_64) arch=amd64 ;; *) echo 'Unsupported architecture'; exit 1 ;; esac
 file="agentgw_${version}_${os}_${arch}.tar.gz"
@@ -40,6 +40,17 @@ tar -xzf "$file"
 ```
 
 Continue with `./gateway init --dir ./deployment` below. Download the source archive instead for Compose, systemd and the full examples.
+
+## Upgrade an existing installation
+
+Download and verify the new binary in a **separate staging directory**. Do not repeat `init`. For an existing native service:
+
+1. Check `./gateway --version` in staging and validate the existing file with `./gateway validate --config /path/to/gateway.yaml`. Plan a brief interruption for connected clients.
+2. Stop the old service. Back up its binary, configuration, SQLite database including any WAL files, and protected credentials. Preserve the matching master key separately. Keep the backup private.
+3. Install the new binary at the original path. Start the service with the same file, database and environment. [Verify both listeners and client access](#verify-the-running-gateway).
+4. Optional in v0.0.2: [enable the configuration portal and issue a reader token](TECHNICAL.md#manage-the-gateway-from-a-terminal). Existing credentials remain valid; a reader does not need an admin key.
+
+If startup fails, stop the service and restore the matching backup before restarting. An older binary may reject newer configuration fields such as `telemetry.config_portal`.
 
 ## Native binary
 
