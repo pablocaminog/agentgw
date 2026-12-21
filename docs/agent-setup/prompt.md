@@ -81,7 +81,8 @@ For project scope, use `.agents/skills/` instead. Confirm both files exist and r
 1. Find the trusted Agent Gateway checkout or download location. If it is missing, ask the user for the trusted repository or local path. Do not clone from an untrusted fork.
 2. Inspect the OS, CPU architecture, available tools (Go 1.27 and Make for source builds, Docker for Compose, `systemctl` for systemd, `flyctl` for Fly.io) and whether ports `8080` and `8081` are already in use.
 3. Check for an existing deployment, config, database, service or container before creating anything. Preserve existing data, configuration and keys. **Never reinitialize an existing database with a new master key.**
-4. Follow the deployment method the user selected in `DEPLOY.md` for that host. Read the relevant files before suggesting commands. If you cannot run commands on the target, give the user one step at a time and ask for sanitized results.
+4. Check the installed version with `./gateway --version`. The management CLI requires v0.0.2 or later on both the CLI and server; v0.0.1 predates `gateway commands`, `gateway config` and `gateway admin`, and an older binary may reject `telemetry.config_portal`. If an existing deployment is older than v0.0.2, follow `DEPLOY.md#upgrade-an-existing-installation`: back up the deployment, verify the release archive against `SHA256SUMS`, replace the binary, restart, and keep the existing database, credentials and master key. Do not run `init` or regenerate credentials during an upgrade.
+5. Follow the deployment method the user selected in `DEPLOY.md` for that host. Read the relevant files before suggesting commands. If you cannot run commands on the target, give the user one step at a time and ask for sanitized results.
 
 For a source checkout, run the isolated checks first:
 
@@ -122,6 +123,34 @@ Resolve every error before continuing. For a running deployment, apply configura
 ```
 
 `apply` drains active sessions; clients reconnect and initialize new sessions. Use `serve` for the first start or after a database move or environment change.
+
+---
+
+## Use the management CLI (v0.0.2+)
+
+Discover commands and inspect settings without sharing the admin token:
+
+```sh
+./gateway commands
+./gateway config schema
+./gateway config show ai_gateway --config deployment/gateway.yaml
+```
+
+- `gateway config show [section] --config PATH` prints effective, redacted local settings. It needs local access to secret files but never prints secret values.
+- `gateway config patch --config PATH --input patch.json` previews a JSON Merge Patch (dry run by default). Objects merge, arrays replace whole lists, and `null` removes a field. Review the preview, then use `--write` only after approval; follow with `validate`, `doctor` and `apply`. Never reuse redacted inspection output as a configuration file or patch.
+- Issue a separate `config:read` reader token for live inspection instead of sharing the admin token:
+
+```sh
+printf '%s\n' '{"subject":"settings-reviewer","scopes":["config:read"]}' | \
+  ./gateway admin tokens issue --input - --secret-out ./deployment/reader.token
+./gateway admin config mcp_portal --token-file ./deployment/reader.token
+./gateway admin config catalog --token-file ./deployment/reader.token
+```
+
+- `gateway admin config [section] --token-file FILE` reads the running gateway's redacted snapshot from `GET /admin/v1/config`; `gateway admin config catalog` shows current discovery and approvals, not the caller's effective permissions. Sections include `version`, `server`, `storage`, `auth`, `admin_mcp`, `telemetry`, `dlp`, `ai_gateway`, `mcp_portal` and `catalog`.
+- `gateway admin` also exposes `health`, `metrics`, `discover`, `doctor`, `verify`, `audit`, `analytics`, `simulate`, `catalog list|sync|status` and `tokens list|issue|revoke`. Use `--input FILE|-` for JSON requests and `--secret-out FILE` to save issued secrets. Admin MCP adds `config_inspect` and `token_list`.
+- If the user enables `telemetry.config_portal: true`, verify the read-only settings viewer on the private admin listener at `http://127.0.0.1:8081/admin/config/`. It is independent of the analytics dashboard and all data comes from authenticated `GET /admin/v1/config`.
+- For integrations, the public Go management SDK is `github.com/pablocaminog/agentgw/sdk@v0.0.2`.
 
 ---
 
@@ -180,7 +209,8 @@ Check the running service, not only the isolated self-test:
 - An anonymous request to `/v1/models` returns 401.
 - A request with the data credential lists models and MCP tools.
 - The admin listener is not publicly reachable.
-- An approved read-only MCP tool returns a real result; if no tool is approved, say so rather than claiming a tool test passed.
+- The gateway version and management CLI match the deployment (`gateway --version`, `gateway commands`); a configured `reader.token` can read `gateway admin config telemetry` and `gateway admin config catalog`, and `/admin/config/` responds if `telemetry.config_portal` is enabled.
+- An approved read-only MCP tool returns a real result; if no tool is approved, say so rather than claiming a tool test passed. Catalog approvals can reset when a tool's schema hash changes; review the current catalog and do not auto-approve.
 - The service survives a restart with the same database, configuration and master key.
 
 If a check cannot run, state what is missing and what you tried instead of claiming success. Keep tokens, keys and passwords out of chat, logs and commits.
@@ -214,6 +244,8 @@ Report the configuration path, database path, service status, listener URLs, ins
 - Technical guide: https://github.com/pablocaminog/agentgw/blob/main/TECHNICAL.md
 - Configuration schema: https://github.com/pablocaminog/agentgw/blob/main/schemas/gateway.schema.json
 - Admin OpenAPI: https://github.com/pablocaminog/agentgw/blob/main/api/openapi.yaml
+- Releases and upgrades: https://github.com/pablocaminog/agentgw/releases
+- Go management SDK: https://github.com/pablocaminog/agentgw/tree/main/sdk
 - Agent reference: https://github.com/pablocaminog/agentgw/blob/main/llms.txt
 - Deployment assistant: https://pablocaminog.github.io/agentgw/
 

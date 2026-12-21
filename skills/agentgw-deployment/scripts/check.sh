@@ -51,6 +51,10 @@ info() { printf '      %s\n' "$*"; }
 
 echo "Deployment: $DIR"
 echo "Config:     $CFG"
+if [[ -n "$GATEWAY" ]]; then
+  version_line="$("$GATEWAY" --version 2>/dev/null | head -1 || true)"
+  [[ -n "$version_line" ]] && echo "Version:    $version_line"
+fi
 echo
 
 if curl -fsS --max-time 5 "$DATA_URL/healthz" >/dev/null 2>&1; then
@@ -79,12 +83,44 @@ if [[ -n "$GATEWAY" ]]; then
     info "$(head -c 400 /tmp/agentgw-doctor.$$)"
   fi
   rm -f /tmp/agentgw-validate.$$ /tmp/agentgw-doctor.$$
+  if "$GATEWAY" commands >/dev/null 2>&1; then
+    pass "gateway commands (v0.0.2+)"
+  else
+    info "gateway commands unavailable (pre-v0.0.2 or unsupported)"
+  fi
 else
   info "gateway binary not found; skipped validate/doctor"
 fi
 
 ADMIN_TOKEN_FILE="${AGENTGW_ADMIN_TOKEN_FILE:-$DIR/admin.token}"
 TEST_TOKEN_FILE="${AGENTGW_TEST_TOKEN_FILE:-$DIR/test.token}"
+READER_TOKEN_FILE="${AGENTGW_READER_TOKEN_FILE:-$DIR/reader.token}"
+
+if [[ -r "$READER_TOKEN_FILE" && -n "$GATEWAY" ]]; then
+  if "$GATEWAY" admin config telemetry --token-file "$READER_TOKEN_FILE" >/dev/null 2>&1; then
+    pass "config:read live settings"
+  else
+    fail "config:read live settings"
+  fi
+  if "$GATEWAY" admin config catalog --token-file "$READER_TOKEN_FILE" >/dev/null 2>&1; then
+    pass "config:read live catalog"
+  else
+    fail "config:read live catalog"
+  fi
+elif [[ -r "$READER_TOKEN_FILE" ]]; then
+  info "reader token found but gateway binary is missing; skipped config:read check"
+else
+  info "reader token file not found or unreadable; skipped config:read check"
+fi
+
+if grep -qE 'config_portal[": ]+true' "$CFG" 2>/dev/null; then
+  if curl -fsS --max-time 5 "$ADMIN_URL/admin/config/" >/dev/null 2>&1; then
+    pass "config portal $ADMIN_URL/admin/config/"
+  else
+    fail "config portal $ADMIN_URL/admin/config/"
+  fi
+fi
+
 if [[ -r "$ADMIN_TOKEN_FILE" ]]; then
   ADMIN_TOKEN="$(cat "$ADMIN_TOKEN_FILE")"
   if catalog="$(curl -fsS --max-time 10 -H "Authorization: Bearer $ADMIN_TOKEN" "$ADMIN_URL/admin/v1/catalog" 2>/dev/null)"; then
