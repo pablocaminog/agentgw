@@ -21,7 +21,7 @@ Ask what the user wants for:
 1. **Where should Agent Gateway run?** Native binary on macOS/Linux, Docker Compose, Linux systemd, Railway, Render or Fly.io. If they are unsure, recommend the simplest suitable option.
 2. **Data and listeners:** configuration/database directory, data listener (default `127.0.0.1:8080`), admin listener (default `127.0.0.1:8081`), and public origin (for example `http://localhost:8080` or the hosted HTTPS URL). Keep the admin listener on loopback unless the user explicitly approves a private tunnel.
 3. **Authentication:** local bearer tokens, OIDC, or both. Which subjects, groups and scopes are needed for the first clients? Keep admin and data-plane credentials separate.
-4. **Telemetry:** whether to enable the optional analytics dashboard, payload storage mode (`metadata_only` by default), retention days, and whether any log sink is needed.
+4. **Operator views and telemetry:** whether to enable the read-only settings viewer (`telemetry.config_portal`, separate `config:read` token) or analytics dashboard (`telemetry.dashboard`, admin only), payload storage mode (`metadata_only` by default), retention days, and whether any log sink is needed. Check the deployed version supports these settings with `gateway config schema`.
 5. **AI gateway:** which model providers, route aliases, policies, budgets, rate limits and automatic routing preferences the user wants, if any. It is fine to start with no providers.
 6. **MCP portal:** which MCP servers and tools the user wants, which portal they belong to, and whether Code Mode should be disabled, offered, default or required.
 

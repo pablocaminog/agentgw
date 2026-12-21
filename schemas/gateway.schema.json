@@ -1066,6 +1066,9 @@
     },
     "TelemetryConfig": {
       "properties": {
+        "config_portal": {
+          "type": "boolean"
+        },
         "dashboard": {
           "type": "boolean"
         },

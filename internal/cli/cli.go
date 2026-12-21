@@ -20,6 +20,7 @@ import (
 	"github.com/pablocaminog/agentgw/internal/telemetry"
 	"github.com/pablocaminog/agentgw/internal/verify"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 type options struct {
@@ -108,7 +109,10 @@ func Run(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer
 	for _, cmd := range []struct{ name, help string }{{"serve", "Serve the data and admin planes"}, {"apply", "Reconcile configuration and signal the running gateway"}, {"doctor", "Check database integrity, authentication and upstream discovery"}, {"admin-mcp", "Serve administrative MCP over trusted local stdio"}} {
 		add(cmd.name, cmd.help, func(ctx context.Context) error { return o.runtime(ctx, cmd.name) })
 	}
-	root.AddCommand(o.logs(), o.provider(), o.route())
+	root.AddCommand(o.logs(), o.provider(), o.route(), o.adminCommands(), o.configCommands())
+	add("commands", "List CLI commands and flags as JSON without loading credentials", func(context.Context) error {
+		return o.print(map[string]any{"version": version, "commands": commandIndex(root)})
+	})
 	var traffic verify.TrafficOptions
 	simulate := add("simulate", "Send a checked mix of concurrent requests to a disposable local gateway", func(ctx context.Context) error {
 		// Avoid emitting one access log per simulated request. Keep operational warnings.
@@ -176,6 +180,29 @@ func Run(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer
 		return 1
 	}
 	return 0
+}
+
+// Never emit default flag values; deployment-specific defaults can come from the environment.
+func commandIndex(root *cobra.Command) []map[string]any {
+	var commands []map[string]any
+	for _, c := range root.Commands() {
+		if !c.IsAvailableCommand() {
+			continue
+		}
+		if c.Runnable() {
+			flags := map[string]any{}
+			add := func(f *pflag.Flag) {
+				if !f.Hidden && f.Name != "help" {
+					flags[f.Name] = map[string]any{"type": f.Value.Type(), "help": f.Usage, "required": len(f.Annotations[cobra.BashCompOneRequiredFlag]) > 0}
+				}
+			}
+			c.LocalFlags().VisitAll(add)
+			c.InheritedFlags().VisitAll(add)
+			commands = append(commands, map[string]any{"command": c.CommandPath(), "usage": c.UseLine(), "help": c.Short, "flags": flags})
+		}
+		commands = append(commands, commandIndex(c)...)
+	}
+	return commands
 }
 
 func (o *options) runtime(ctx context.Context, name string) error {

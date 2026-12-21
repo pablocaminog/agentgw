@@ -5,6 +5,8 @@
 !cmd/**
 !internal/
 !internal/**
+!sdk/
+!sdk/**
 !deploy/
 deploy/*
 !deploy/cloud.sh

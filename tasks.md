@@ -98,3 +98,12 @@ Check each box only after its command passes.
 - [x] **T65** — Review an exact action, explicitly approve or deny, expire decisions and consume approvals atomically. *Check:* `go test -race ./internal/approval -run TestActionReview`
 - [x] **T66** — Enforce before execution and caching, including nested Code Mode calls; audit pending and final outcomes. *Check:* `go test -race ./internal/mcpportal -run TestActionApproval` and browser review.
 
+### Phase 13: Agent management and read-only configuration
+
+- [x] **T67** — Share an explicit, secret-safe snapshot between local inspection, live REST and Admin MCP. *Check:* `go test -race ./internal/config ./internal/admin`
+- [x] **T68** — Isolate `config:read`, expose the live catalog and provide an admin-only token inventory. *Check:* `go test -race ./internal/auth ./internal/gateway`
+- [x] **T69** — Provide a reusable Go management SDK and JSON CLI for live operations. *Check:* `go test -race ./sdk ./internal/cli`
+- [x] **T70** — Support schema discovery, local inspection and validated, preview-first configuration patches. *Check:* `go test -race ./internal/cli`
+- [x] **T71** — Provide an opt-in, read-only configuration portal. *Check:* browser sign-in, navigation, search, refresh, mobile layout and disconnect.
+- [x] **T72** — Document agent workflows, API, scopes and container packaging. *Check:* `make schema && make suite` and CLI smoke checks.
+

@@ -33,6 +33,7 @@ ready
 docker compose cp gateway:/data/test.token "$work/data.token"
 printf 'Authorization: Bearer %s\n' "$(cat "$work/data.token")" > "$work/header"
 empty_catalog
+docker compose exec -T gateway /gateway admin config telemetry --token-file /data/admin.token | jq -e '.config_portal == false' >/dev/null
 docker compose down
 echo '::endgroup::'
 
@@ -46,6 +47,7 @@ api "$base/v1/models" | jq -e 'any(.data[]; .id == "coder")' >/dev/null
 api "$base/mcp" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -e '[.result.tools[].name] == ["verify_public"]' >/dev/null
 api "$base/mcp" -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"verify_public","arguments":{}}}' | jq -e '.result.content[0].text == "verify-ok"' >/dev/null
 api "$base/v1/chat/completions" -H 'X-Trace-Id: deployment-check' -d '{"model":"coder","messages":[{"role":"user","content":"hello"}]}' | jq -e '.choices[0].message.content == "verify-ok"' >/dev/null
+docker compose exec -T gateway /gateway admin config catalog --token-file /data/admin.token | jq -e 'any(.[]; .name == "verify_public" and .status == "approved")' >/dev/null
 echo 'Model listing, policy-filtered MCP discovery, tool execution and chat passed'
 docker compose restart gateway
 ready
@@ -70,6 +72,7 @@ for domain in first.example.org replacement.example.org; do
     -e RENDER_EXTERNAL_HOSTNAME="$domain" gateway:hosted >/dev/null
   ready
   empty_catalog
+  docker exec --user 65532:65532 "$name" gateway admin config server | jq -e '.origin == "https://first.example.org"' >/dev/null
   docker exec --user 65532:65532 "$name" grep -Fq 'origin: https://first.example.org' /data/agentgw/gateway.yaml
   docker stop "$name" >/dev/null
   docker rm "$name" >/dev/null

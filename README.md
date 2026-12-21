@@ -50,6 +50,23 @@ Look for `"passed":true` in the JSON report. The checks include a denied model, 
 
 **Want to make your own requests?** [Run the interactive demo](TECHNICAL.md#run-a-working-example) to send a chat completion, trigger a cache hit, call an MCP tool and inspect the shared trace.
 
+## See what’s running before you change it
+
+Which model handles `coder`? Is the `deploy` tool actually approved, or just listed in a file? Give an agent a **`config:read` token** and it can check both without permission to run tools, change settings or issue credentials.
+
+```sh
+./gateway commands                                   # Discover commands and flags as JSON
+./gateway config show ai_gateway --config ./deployment/gateway.yaml
+./gateway admin config mcp_portal --token-file ./deployment/reader.token
+./gateway admin config catalog --token-file ./deployment/reader.token
+```
+
+`config show` reads the local file. `admin config` asks the running gateway. For people, the optional **[read-only configuration portal](TECHNICAL.md#read-only-configuration-portal)** shows providers, routes, policies and live tool approvals side by side with their settings. Both views hide credential values.
+
+Operators can preview a configuration patch, apply it after review, manage tokens, curate tools and investigate activity from the same terminal. [Create a reader token and try the CLI](TECHNICAL.md#manage-the-gateway-from-a-terminal) · [Go management SDK](sdk) · [Admin API](api/openapi.yaml)
+
+These commands and the configuration portal require the current source build (`make build`), not the original v0.0.1 binary.
+
 ## Decide where the agent needs to stop
 
 Suppose your agent maintains documentation. It should read freely, ask you before editing, and get a second person’s approval before deleting anything. Here’s the `tools` section of that MCP server:

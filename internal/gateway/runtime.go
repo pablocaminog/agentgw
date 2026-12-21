@@ -73,6 +73,8 @@ func (r *Runtime) setup(c config.Config) error {
 	}
 	r.auth = s
 	ctx := context.Background()
+	// Capture credential presence before moving BYOK material into the vault.
+	settings := config.Snapshot(c)
 	c.AIGateway.Providers = maps.Clone(c.AIGateway.Providers)
 	for name, provider := range c.AIGateway.Providers {
 		if provider.AuthMode == "byok" && provider.APIKey != "" {
@@ -129,6 +131,11 @@ func (r *Runtime) setup(c config.Config) error {
 		}
 		return r.Verify(ctx)
 	})
+	r.Control.SetSettings(settings)
+	control.Handle("GET /admin/v1/config", s.Middleware("config:read", r.Control))
+	if c.Telemetry.ConfigPortal {
+		admin.MountConfigPortal(control)
+	}
 	protected := s.Middleware("admin", r.Control)
 	control.Handle("/admin/v1/", protected)
 	if c.AdminMCP.Enabled {

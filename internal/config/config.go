@@ -149,6 +149,12 @@ func validURL(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Fragment == ""
 }
+
+// ValidTokenScope applies to gateway-managed credentials, not OAuth grants.
+func ValidTokenScope(scope string) bool {
+	return scope == "ai" || scope == "mcp" || scope == "admin" || scope == "config:read"
+}
+
 func (c Config) Validate() error {
 	if c.Version != "1" {
 		return errors.New("version must be '1'")
@@ -178,7 +184,7 @@ func (c Config) Validate() error {
 		}
 		ids[t.ID] = true
 		for _, scope := range t.Scopes {
-			if scope != "ai" && scope != "mcp" && scope != "admin" {
+			if !ValidTokenScope(scope) {
 				return errors.New("unknown token scope")
 			}
 		}

@@ -182,7 +182,7 @@ func (s *Service) Middleware(scope string, next http.Handler) http.Handler {
 		case err != nil || id.Subject == "":
 			w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource"`, s.origin))
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
-		case !slices.Contains(id.Scopes, scope):
+		case !slices.Contains(id.Scopes, scope) && !(scope == "config:read" && slices.Contains(id.Scopes, "admin")):
 			http.Error(w, "insufficient scope", http.StatusForbidden)
 		default:
 			if ip.IsValid() {

@@ -35,10 +35,16 @@ type Server struct {
 	audit          *telemetry.Recorder
 	doctor, verify func(context.Context) (any, error)
 	requests       atomic.Uint64
+	settings       map[string]any
 }
 
 func New(s *auth.Service, m *mcpportal.Server, p *policy.Engine, a *telemetry.Recorder, doctor, verify func(context.Context) (any, error)) *Server {
 	h := &Server{mux: http.NewServeMux(), auth: s, catalog: m, policy: p, audit: a, doctor: doctor, verify: verify}
+	h.mux.HandleFunc("GET /admin/v1/config", h.configuration)
+	h.mux.HandleFunc("GET /admin/v1/tokens", func(w http.ResponseWriter, r *http.Request) {
+		rows, err := h.auth.ListTokens(r.Context())
+		respond(w, http.StatusOK, rows, err)
+	})
 	h.mux.HandleFunc("POST /admin/v1/tokens", post(http.StatusCreated, h.issue))
 	h.mux.HandleFunc("DELETE /admin/v1/tokens/{id}", func(w http.ResponseWriter, r *http.Request) {
 		_, err := h.revoke(r.Context(), tokenID{ID: r.PathValue("id")})

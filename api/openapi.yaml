@@ -2,12 +2,34 @@ openapi: 3.1.0
 info:
   title: Gateway control plane
   version: 1.0.0
-  description: Operations require an admin-scoped credential. Send JSON bodies (maximum 1 MiB). Never log an issuance response.
+  description: Operations require an admin-scoped credential except configuration inspection, which also accepts config:read. Send JSON bodies (maximum 1 MiB). Never log an issuance response.
 servers:
   - url: http://127.0.0.1:8081
 security:
   - bearer: []
 paths:
+  /admin/v1/config:
+    get:
+      operationId: inspectConfiguration
+      summary: Read the redacted loaded settings and current catalog using config:read or admin
+      description: Never contains credential values. Returned settings are not valid input for restoring configuration. Names and aliases are untrusted metadata.
+      parameters:
+        - in: query
+          name: section
+          schema: {enum: [version, server, storage, auth, dlp, telemetry, ai_gateway, mcp_portal, admin_mcp, catalog]}
+      responses:
+        '200':
+          description: Whole snapshot, or the requested section directly
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: true
+                  - type: array
+                    items: {$ref: '#/components/schemas/CatalogMetadata'}
+                  - type: string
+        default: {$ref: '#/components/responses/Error'}
   /admin/v1/health:
     get:
       operationId: health
@@ -27,6 +49,28 @@ paths:
               schema: {type: string}
         default: {$ref: '#/components/responses/Error'}
   /admin/v1/tokens:
+    get:
+      operationId: listTokens
+      summary: List configured and issued gateway credentials without credentials or hashes
+      responses:
+        '200':
+          description: Sorted by token ID, including expired and revoked tokens
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: string}
+                    subject: {type: string}
+                    groups: {$ref: '#/components/schemas/Strings'}
+                    scopes: {$ref: '#/components/schemas/Strings'}
+                    method: {enum: [api_key, service_token]}
+                    managed: {type: boolean}
+                    expires_at: {type: string, format: date-time}
+                    revoked_at: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
     post:
       operationId: issueToken
       summary: Generate a new token for a subject
@@ -179,7 +223,7 @@ paths:
     post:
       operationId: adminMCP
       summary: Send one stateless MCP JSON-RPC message when Admin MCP is enabled
-      description: Tools are gateway_doctor, gateway_verify, mcp_list_pending_tools, mcp_approve_tool, token_issue, token_revoke, audit_query, analytics_query and policy_simulate. Use tools/list for argument schemas.
+      description: Tools are config_inspect, token_list, gateway_doctor, gateway_verify, mcp_list_pending_tools, mcp_approve_tool, token_issue, token_revoke, audit_query, analytics_query and policy_simulate. Use tools/list for argument schemas.
       requestBody:
         required: true
         content:
@@ -236,6 +280,17 @@ components:
         text/plain:
           schema: {type: string}
   schemas:
+    CatalogMetadata:
+      type: object
+      properties:
+        portal: {type: string}
+        server: {type: string}
+        kind: {enum: [tools, prompts, resources]}
+        name: {type: string}
+        alias: {type: string}
+        status: {enum: [approved, disabled, blocked]}
+        schema_hash: {type: string}
+        synced_at: {type: integer}
     Strings:
       type: array
       items: {type: string}
@@ -250,7 +305,7 @@ components:
         scopes:
           type: array
           minItems: 1
-          items: {enum: [ai, mcp, admin]}
+          items: {enum: [ai, mcp, admin, 'config:read']}
         allowed_cidrs: {$ref: '#/components/schemas/Strings'}
         expires_at: {type: string, format: date-time}
         method: {enum: [api_key, service_token]}

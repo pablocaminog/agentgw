@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration · Agent Gateway</title>
+<link rel="stylesheet" href="config.css">
+<script defer src="config.js"></script>
+</head>
+<body>
+<header><div class="wrap row"><div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" fill="#02765e" rx="9"/><path d="M8 24V15a8 8 0 1 1 16 0v9M14 24v-9a2 2 0 1 1 4 0v9" fill="none" stroke="white" stroke-width="2.6"/></svg>Agent Gateway</div><span class="stamp">Read only</span><button id="logout" hidden>Disconnect</button></div></header>
+<main class="wrap">
+<form id="login" class="panel">
+<span class="eyebrow">Configuration</span><h1>Inspect this gateway</h1>
+<p>See the routes, tools and policies in use without opening the deployment file.</p>
+<label for="token">Configuration reader token</label>
+<input type="password" id="token" required autocomplete="off" spellcheck="false" placeholder="Token with config:read scope">
+<button class="primary" type="submit">View configuration</button>
+<small>Your token stays in this tab’s memory until disconnect or reload. Use a dedicated reader token, not your admin key.</small>
+</form>
+<noscript>Use the terminal command <code>gateway admin config</code> or enable JavaScript.</noscript>
+<p id="error" role="alert" hidden></p>
+<div id="workspace" hidden>
+<div class="row heading"><div><h1>Configuration</h1><p>Running settings and live catalog · credentials hidden</p></div><div class="row tools"><small id="updated" aria-live="polite"></small><button id="refresh">Refresh</button></div></div>
+<div class="cards" id="summary"></div>
+<div class="layout">
+<nav aria-label="Configuration sections" id="nav"></nav>
+<section>
+<div class="row toolbar"><h2 id="title"></h2><input type="search" id="search" aria-label="Search all settings" placeholder="Search all settings…" autocomplete="off" spellcheck="false"><button id="format" aria-pressed="false">View JSON</button></div>
+<p id="hint"></p><div id="content"></div>
+</section>
+</div>
+<footer>Settings reflect the last start or reload. Refresh to see new catalog decisions. This view cannot modify the gateway.</footer>
+</div>
+</main></body></html>

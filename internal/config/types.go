@@ -109,6 +109,7 @@ type DLPConfig struct {
 }
 
 type TelemetryConfig struct {
+	ConfigPortal   bool   `yaml:"config_portal,omitempty" json:"config_portal,omitempty"`
 	Dashboard      bool   `yaml:"dashboard,omitempty" json:"dashboard,omitempty"`
 	Format         string `yaml:"format,omitempty" json:"format,omitempty"`
 	PayloadStorage string `yaml:"payload_storage,omitempty" json:"payload_storage,omitempty" jsonschema:"enum=none,enum=metadata_only,enum=full"`

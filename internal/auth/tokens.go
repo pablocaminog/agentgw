@@ -55,7 +55,7 @@ func issue(ctx context.Context, db executor, t config.Token, managed bool) (conf
 		return config.Token{}, errors.New("token subject and scopes required")
 	}
 	for _, scope := range t.Scopes {
-		if scope != "ai" && scope != "mcp" && scope != "admin" {
+		if !config.ValidTokenScope(scope) {
 			return config.Token{}, errors.New("unknown token scope")
 		}
 	}

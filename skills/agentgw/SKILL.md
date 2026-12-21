@@ -44,6 +44,9 @@ Useful commands:
 
 ## Configuration and secrets
 
+- Check `gateway commands` on current builds. `gateway config schema` describes file settings; `gateway config show [section]` is a redacted preview. `gateway admin config [section]` reads the live server with `config:read` or `admin`. Use `gateway admin config catalog` for current approvals. User-facing inspection is available on `/admin/config/` if `telemetry.config_portal` is enabled.
+- Preview local changes using `gateway config patch --config PATH --input patch.json`. A JSON Merge Patch replaces whole arrays and removes fields set to null. Confirm the exact change before adding `--write`, then validate, doctor and apply. Do not send raw configuration or resolved values back to the model.
+
 - Secrets may use `${ENV_NAME}` or an absolute `file:///path` reference. Missing environment variables fail validation. Prefer a protected file or platform secret manager.
 - `gateway validate` checks schema, secrets and policy expressions locally. `gateway doctor` checks SQLite integrity, vault compatibility, OIDC keys, preset model lists and MCP discovery; it may contact upstreams and launch stdio programs.
 - Use `make schema` after changing `internal/config` (Go config structs); do not hand-edit the generated schema.

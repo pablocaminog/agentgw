@@ -1,10 +1,10 @@
 # Agent Gateway technical guide
 
-**Configuration version `"1"` · 2026-12-18** · [Quick start](README.md) · [Configuration schema](schemas/gateway.schema.json) · [Admin OpenAPI](api/openapi.yaml) · [Verification status](tasks.md)
+**Configuration version `"1"` · 2026-12-21** · [Quick start](README.md) · [Configuration schema](schemas/gateway.schema.json) · [Admin OpenAPI](api/openapi.yaml) · [Verification status](tasks.md)
 
 Agent Gateway is a single Go executable. Applications send model requests to its AI Gateway. Agents discover and invoke approved tools through its MCP Portal. Operators configure both with a local file, manage credentials and approvals through the admin listener, and correlate activity using a trace ID.
 
-**Deployment boundary:** run one instance with a writable local SQLite database. No Redis, PostgreSQL, external JavaScript runtime or hosted control plane is required or configured. The browser supports OAuth consent, email action review and an optional read-only analytics view. Configuration and administrative mutations remain agent and CLI operations. [GitHub-hosted Linux checks](https://github.com/pablocaminog/agentgw/actions/runs/50396605965) exercise both images, Compose, SQLite persistence and container replacement with local fixtures, not live vendor accounts.
+**Deployment boundary:** run one instance with a writable local SQLite database. No Redis, PostgreSQL, external JavaScript runtime or hosted control plane is required or configured. The browser supports OAuth consent, email action review, optional analytics and an independent read-only configuration viewer. Configuration and administrative mutations remain agent and CLI operations. [GitHub-hosted Linux checks](https://github.com/pablocaminog/agentgw/actions/runs/50396605965) exercise both images, Compose, SQLite persistence and container replacement with local fixtures, not live vendor accounts.
 
 ## Contents
 
@@ -13,6 +13,9 @@ Agent Gateway is a single Go executable. Applications send model requests to its
 - [Run a working example](#run-a-working-example)
 - [Test the product and simulate traffic](#test-the-product-and-simulate-traffic)
 - [Configure a deployment](#configure-a-deployment)
+- [Manage the gateway from a terminal](#manage-the-gateway-from-a-terminal)
+- [Read-only configuration portal](#read-only-configuration-portal)
+- [Go management SDK](#go-management-sdk)
 - [Authenticate clients](#authenticate-clients)
 - [Route and govern model requests](#route-and-govern-model-requests)
 - [Choose upstream credentials](#choose-upstream-credentials)
@@ -155,6 +158,93 @@ CFG=deployment/gateway.yaml
 `validate` checks local configuration and CEL expressions. `doctor` checks SQLite integrity, vault compatibility, configured OIDC signing keys, static-key preset model lists and MCP discovery using a disposable catalog. It does not perform paid inference or prove that every user has an upstream OAuth grant. It can contact upstreams and launch configured stdio programs; only load trusted files.
 
 `serve` reads the file at startup. Editing it alone does not reload a running instance. `apply` reconciles managed tokens and catalog settings and publishes a fingerprint to SQLite. The server polls once per second, rereads the file, drains listeners and restarts them. Clients should reconnect and initialize new sessions. Use the same file, resolved secrets and database for both processes. A fingerprint mismatch stops the server rather than serving stale policy. Restart for database moves or changed process environment. If apply fails, inspect tokens and catalog before retrying: reconciliation is not a single transaction across all subsystems.
+
+## Manage the gateway from a terminal
+
+Use the current source build for both the CLI and server. The v0.0.1 release predates these interfaces. `gateway commands` lists available terminal operations, arguments, flag types and required flags in JSON. `gateway config schema` emits the full JSON Schema without a configuration file. CLI output goes to stdout, command errors to stderr, exit code 1 on failure. Inspect `allowed`, `passed` or `written` in the result rather than equating a completed query with approval.
+
+### Inspect the right source
+
+| Question | Command | What it reads |
+|---|---|---|
+| What would this file load? | `gateway config show [section] --config PATH` | Validated local YAML/JSON with defaults, preset expansion and secret presence, not raw values. Needs local access to the referenced secrets. |
+| What is the process using? | `gateway admin config [section]` | Snapshot taken by the running gateway at startup or reload. No local deployment files required. |
+| What is currently approved? | `gateway admin config catalog` | Current discovery metadata and status, not just declarative tool settings. Identity and action approvals still apply. |
+| What can Admin MCP do? | `gateway admin discover` | Live `tools/list` and input schemas. Requires admin and enabled Admin MCP. |
+
+Omit `section` for the full view. Choose `ai_gateway`, `mcp_portal`, `auth`, `server`, `storage`, `dlp`, `telemetry`, `admin_mcp` or `version`; `catalog` is live only. Use `jq` for nested inspection. The reader sees identifiers, group and policy selectors, model names, hosts and other operational metadata. Treat these as sensitive and upstream labels as untrusted. Omitted information includes credential values, local file paths, header contents, URL paths and queries, subprocess arguments, raw CEL and DLP patterns. Resource identifiers in the live catalog are redacted. The snapshot is **not** a backup or a valid replacement for `gateway.yaml`.
+
+### Preview, write, then apply
+
+For an initialized deployment using the current binary, run from the checkout in an operator terminal. A service using an older binary must be upgraded and restarted first. This example enables the viewer without changing the analytics setting.
+
+```sh
+CFG=./deployment/gateway.yaml
+export GATEWAY_ADMIN_TOKEN_FILE=./deployment/admin.token
+./gateway config show telemetry --config "$CFG"
+printf '%s\n' '{"telemetry":{"config_portal":true}}' > ./deployment/viewer-patch.json
+./gateway config patch --config "$CFG" --input ./deployment/viewer-patch.json
+# Review the redacted result. After approval:
+./gateway config patch --config "$CFG" --input ./deployment/viewer-patch.json --write
+./gateway doctor --config "$CFG"
+./gateway apply --config "$CFG"
+```
+
+`patch` accepts a JSON Merge Patch object (file or `--input -`, up to 4 MiB). Objects merge, `null` deletes a field and arrays replace **the entire list**. Do not copy redacted output into a patch. Use `${NAME}` or `file:///absolute/path` references for any new credentials. Preview validates without replacing the file and returns `written:false`. `--write` validates again and atomically replaces a regular file, rejecting YAML aliases, merges and detected concurrent edits. Use the file owner's account, check service permissions after replacement and back up the original before applying changes. A dry run still needs write access to the directory to stage validation. Editing the local file does not authorize changing a remote server. Use the same database and environment as `serve` for `apply`; it drains sessions. Never give an untrusted agent write access to this file: it controls network destinations and subprocesses.
+
+### Read-only configuration portal
+
+With `telemetry.config_portal: true`, open `http://127.0.0.1:8081/admin/config/` on the private admin listener. The UI is disabled by default and independent of `telemetry.dashboard`. The public shell contains no configuration. All data comes from authenticated `GET /admin/v1/config` (optionally `?section=ai_gateway`). No web edits or config uploads exist. Use HTTPS or loopback; keep the listener private.
+
+Issue a reader token from the operator terminal after the gateway is running. The CLI writes the secret once to a **new** private file (0600) and prints only its ID and file path. It refuses to overwrite an existing file. If the connection fails mid-issuance, inspect the inventory before retrying.
+
+```sh
+printf '%s\n' '{"subject":"settings-reviewer","scopes":["config:read"]}' | \
+  ./gateway admin tokens issue --input - --secret-out ./deployment/reader.token
+./gateway admin config ai_gateway --token-file ./deployment/reader.token | jq '.routes'
+./gateway admin config catalog --token-file ./deployment/reader.token | jq 'map(select(.status == "disabled"))'
+```
+
+Supply the reader credential privately to the operator. On macOS, `pbcopy < ./deployment/reader.token` copies it without printing it. Search across settings, expand entries or switch to the JSON view. **Refresh** checks the server again; **Disconnect** clears the token and the visible data. The browser stores no token in URLs, cookies or local storage. The `config:read` scope alone authorizes only the configuration GET on the admin listener. It cannot call Admin MCP, analytics, logs, token inventory, inference, catalog mutations or tools. Admin tokens can also read configuration but still have full privileges. A reader must not have access to an admin token, the source configuration or its secret files.
+
+### Operate the running instance
+
+`--admin-url` or `GATEWAY_ADMIN_URL` selects the admin origin (default `http://127.0.0.1:8081`). Non-loopback addresses require HTTPS. Redirects are refused. Authenticate via `--token-file`, `GATEWAY_ADMIN_TOKEN_FILE` or `GATEWAY_ADMIN_TOKEN` in that order. Use a dedicated operator credential only where necessary. The admin listener and local `--config` are independent. CLI requests are bounded at 1 MiB, responses at 32 MiB. JSON input comes from `--input PATH` or `--input -` for stdin.
+
+| `gateway admin` command | Behavior |
+|---|---|
+| `health`, `metrics` | Check admin health or retrieve Prometheus text in the JSON `prometheus` field. |
+| `discover`, `doctor`, `verify` | Use Admin MCP for live schemas, preflight (can contact upstreams) or isolated acceptance on the server. |
+| `catalog list`, `catalog sync` | Read full untrusted schemas or contact upstream servers to update discovery. |
+| `catalog status --input -` | Set one reviewed entry with `portal`, `server`, `kind`, raw `name` and `status`. This does not approve a specific write. |
+| `tokens list`, `tokens issue --input - --secret-out PATH`, `tokens revoke ID` | Inventory managed and dynamically issued keys, mint one or revoke by ID. Never print the saved secret. |
+| `simulate --input -` | Evaluate AI or MCP policy without executing. Not the standalone `gateway simulate` traffic generator. |
+| `analytics [--input -]`, `audit` | Summarize usage and delivery health or retrieve metadata. Audit flags: `--trace-id`, `--plane`, `--status`, `--identity`, `--since` (RFC 3339), `--limit`, `--after-id`. |
+
+```sh
+./gateway admin health
+./gateway admin tokens list
+printf '%s\n' '{"plane":"mcp","subject":"developer","portal":"default"}' | ./gateway admin simulate --input -
+printf '%s\n' '{"group_by":"tool","plane":"mcp_portal"}' | ./gateway admin analytics --input -
+```
+
+The Admin MCP equivalents `config_inspect` (optional `section`) and `token_list` work over the existing admin-only transport, including trusted local stdio. `config_inspect` on stdio reflects the file loaded by that process; use the running instance over HTTP to detect drift.
+
+### Go management SDK
+
+The [public `sdk` package](sdk) uses only the Go standard library. Import `github.com/pablocaminog/agentgw/sdk` from a revision with the new commands. Pass the origin, a bearer token and an optional trusted `http.RoundTripper` for custom TLS. Use context deadlines. API responses use `json.RawMessage` matching the [OpenAPI contract](api/openapi.yaml); `Metrics` returns text and `Issue` returns the ID and secret separately. Never log either the client or the secret. Non-2xx failures expose `*sdk.HTTPError` with the status, not the response body.
+
+```go
+client, err := sdk.New(os.Getenv("GATEWAY_ADMIN_URL"), os.Getenv("GATEWAY_ADMIN_TOKEN"), nil)
+if err != nil { return err }
+settings, err := client.Config(ctx, "mcp_portal")
+if err != nil { return err }
+var portal struct { Servers map[string]json.RawMessage `json:"servers"` }
+if err := json.Unmarshal(settings, &portal); err != nil { return err }
+fmt.Printf("%d configured MCP servers\n", len(portal.Servers))
+```
+
+Use `Health`, `Metrics`, `Catalog`, `Sync`, `SetStatus`, `Tokens`, `Issue`, `Revoke`, `Simulate`, `Analytics`, `Audit`, `Discover`, `Doctor` and `Verify` for the corresponding operator actions. SDK methods perform no implicit retries of mutations.
 
 ## Authenticate clients
 
@@ -568,7 +658,8 @@ The admin listener serves REST and stateless MCP. `GET /healthz` is available on
 
 | Operation | REST under `/admin/v1` | Admin MCP tool |
 |---|---|---|
-| Issue or revoke a gateway credential | `POST /tokens`, `DELETE /tokens/{id}` | `token_issue`, `token_revoke` |
+| Inspect loaded settings and catalog metadata | `GET /config` | `config_inspect` |
+| List, issue or revoke a gateway credential | `GET /tokens`, `POST /tokens`, `DELETE /tokens/{id}` | `token_list`, `token_issue`, `token_revoke` |
 | Review or change catalog | `GET /catalog`, `POST /catalog/sync`, `POST /catalog/status` | `mcp_list_pending_tools`, `mcp_approve_tool` |
 | Evaluate policy without spending | `POST /simulate` | `policy_simulate` |
 | Read event metadata | `GET /audit` | `audit_query` |

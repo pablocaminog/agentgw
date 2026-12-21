@@ -22,6 +22,8 @@ For a running deployment, use the same config file, environment and SQLite datab
 
 ## Readiness checklist
 
+When supported by the installed version, prefer `gateway commands` for machine-readable command discovery. Use `gateway admin config [section] --token-file PATH` to inspect running settings with a `config:read` credential; `catalog` is the current discovery and approval inventory, not the caller's effective permissions. Compare with `gateway config show [section] --config PATH` locally. Do not print raw deployment files. Full operators can use `gateway admin discover`, `admin health`, `admin tokens list`, `admin catalog list`, `admin audit` and `admin analytics`. Keep the admin listener private. The optional viewer uses `/admin/config/` and is enabled with `telemetry.config_portal: true`.
+
 Run the bundled check script first when it is available:
 
 ```sh

@@ -12,6 +12,7 @@ auth:
     - {id: administrator, subject: operator, scopes: [admin], secret: '${GATEWAY_ADMIN_TOKEN}'}
     - {id: alice-dev, subject: alice, groups: [engineering], scopes: [ai, mcp], secret: '${GATEWAY_TEST_TOKEN}'}
 telemetry:
+  config_portal: true
   dashboard: true
   retention_days: 30
   payload_storage: metadata_only

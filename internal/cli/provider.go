@@ -1,14 +1,10 @@
 package cli
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -90,46 +86,18 @@ func (o *options) provider() *cobra.Command {
 	return cmd
 }
 
-// Edit the source nodes, never a loaded Config: loading expands secrets and
-// defaults, and serializing the result would also discard YAML comments.
 func addProvider(path, name string, p config.Provider, route, model string) error {
-	path, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return err
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	var doc yaml.Node
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	if dec.Decode(&doc) != nil || dec.Decode(new(yaml.Node)) != io.EOF {
-		return errors.New("expected one valid configuration document")
-	}
-	if err := insertEntry(doc.Content[0], "providers", name, p); err != nil {
-		return err
-	}
-	if route != "" {
-		r := config.Route{Targets: []config.Target{{Provider: name, Model: model}}}
-		if err := insertEntry(doc.Content[0], "routes", route, r); err != nil {
+	_, err := editConfig(path, true, func(root *yaml.Node) error {
+		if err := insertEntry(root, "providers", name, p); err != nil {
 			return err
 		}
-	}
-
-	// Stage beside the original so relative paths resolve identically and a
-	// failed edit (including a route blocked by policy) never replaces it.
-	file, err := os.CreateTemp(filepath.Dir(path), ".gateway-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	if err := errors.Join(writeProviderConfig(file, &doc, json.Valid(data)), file.Close()); err != nil {
-		return err
-	}
-	if _, err := config.Load(file.Name()); err != nil {
-		return fmt.Errorf("provider not added: %w", err)
-	}
-	return os.Rename(file.Name(), path)
+		if route != "" {
+			r := config.Route{Targets: []config.Target{{Provider: name, Model: model}}}
+			return insertEntry(root, "routes", route, r)
+		}
+		return nil
+	})
+	return err
 }
 
 func insertEntry(root *yaml.Node, section, name string, value any) error {
@@ -138,38 +106,14 @@ func insertEntry(root *yaml.Node, section, name string, value any) error {
 		if root.Kind != yaml.MappingNode {
 			return errors.New("expected mappings in ai_gateway configuration")
 		}
-		var child *yaml.Node
-		for j := 0; j < len(root.Content); j += 2 {
-			k := root.Content[j]
-			if k.ShortTag() == "!!merge" {
-				return errors.New("cannot safely edit a merged YAML mapping")
-			}
-			if k.Value == key {
-				child = root.Content[j+1]
-			}
-		}
-		if child == nil {
-			child = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, child)
+		j := mappingIndex(root, key)
+		if j < 0 {
+			j = len(root.Content)
+			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"})
 		} else if i == len(path)-1 {
 			return fmt.Errorf("ai_gateway.%s already contains this name", section)
 		}
-		root = child
+		root = root.Content[j+1]
 	}
 	return root.Encode(value)
-}
-
-func writeProviderConfig(w io.Writer, doc *yaml.Node, isJSON bool) error {
-	if isJSON {
-		var obj any
-		if doc.Decode(&obj) != nil {
-			return errors.New("invalid JSON configuration")
-		}
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		return enc.Encode(obj)
-	}
-	enc := yaml.NewEncoder(w)
-	enc.SetIndent(2)
-	return errors.Join(enc.Encode(doc), enc.Close())
 }
